@@ -3139,6 +3139,7 @@ img,svg,canvas{max-width:100%}
           <div class="card-b">
             <div style="font-size:12px;color:#475569;margin-bottom:10px">Pending: <b id="appraisalPending">0 รายการ</b></div>
             <button class="btn btn-ok" style="width:100%;justify-content:center" onclick="ms365PushAppraisals()">📤 Push ผลประเมิน → Excel</button>
+            <button class="btn" style="width:100%;justify-content:center;margin-top:6px" title="ส่งข้อความทดสอบเข้ากลุ่ม LINE Admin (ต้องตั้ง LINE_GROUP_ID ที่ Worker แล้ว) — Admin/HR เท่านั้น" onclick="testLineGroup()">💬 ทดสอบส่งเข้ากลุ่ม LINE Admin</button>
             <button class="btn" style="width:100%;justify-content:center;margin-top:6px" title="Export ข้อมูลเก่าของ Audit Log เป็นไฟล์เก็บไว้ แล้วลบออกจาก SharePoint List — Admin/HR เท่านั้น" onclick="ms365ArchiveOldRows('AuditLog')">🗄️ เก็บถาวร Audit Log เก่า</button>
             <button class="btn" style="width:100%;justify-content:center;margin-top:6px" title="Export ประวัติ Approvals ของรอบเก่าเป็นไฟล์เก็บไว้ แล้วลบออกจาก SharePoint List — Admin/HR เท่านั้น" onclick="ms365ArchiveOldRows('Approvals')">🗄️ เก็บถาวร Approvals เก่า</button>
             <button class="btn" style="width:100%;justify-content:center;margin-top:6px;color:#b91c1c;border-color:#fca5a5" title="เลือกล้างผลประเมิน / สถิติเวลาทำงาน / Audit Log แยกกันได้ ทั้งเว็บและ Excel — Admin/HR เท่านั้น ต้องพิมพ์ยืนยัน" onclick="openResetDataModal()">🧹 ล้างข้อมูล (เลือกส่วนที่จะล้าง)</button>
@@ -10147,6 +10148,14 @@ async function notifyAdminGroupLine(text){
     appendSyncLog('แจ้งกลุ่ม LINE Admin ไม่สำเร็จ: ' + msg, false);
     return { sent:false, reason:msg };
   }
+}
+/* #341: ปุ่มทดสอบส่งเข้ากลุ่ม LINE Admin (Admin/HR เท่านั้น) — ตอบผลจริง ไม่อ้างว่าสำเร็จถ้าไม่ได้ส่ง */
+async function testLineGroup(){
+  if(typeof isAdminOrSysadmin==='function' && !isAdminOrSysadmin()){ smlToast('เฉพาะ Admin/HR ที่ทดสอบได้','warn'); return; }
+  const r = await notifyAdminGroupLine('ทดสอบการแจ้งเตือนเข้ากลุ่ม Admin — ถ้าเห็นข้อความนี้ แปลว่าตั้งค่ากลุ่มสำเร็จ ('+new Date().toLocaleString('th-TH')+')');
+  if(r.sent) smlToast('✅ ส่งข้อความทดสอบเข้ากลุ่ม LINE แล้ว — ตรวจดูในกลุ่ม','ok');
+  else if(r.notConfigured) smlToast('⚠️ ยังไม่ได้ตั้ง LINE_GROUP_ID ใน Cloudflare Worker (พิมพ์ groupid ในกลุ่มเพื่อดู ID แล้วตั้งค่า + Deploy)','warn');
+  else smlToast('❌ ส่งเข้ากลุ่มไม่สำเร็จ: '+(r.reason||'ไม่ทราบสาเหตุ'),'err');
 }
 async function notifyAdminOfEvalSubmission(payload){
   const cfg = loadMs365Config();

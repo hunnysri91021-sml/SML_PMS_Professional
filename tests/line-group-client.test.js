@@ -23,8 +23,16 @@ const {open,ok,done,INJECT}=require('./helpers');
     window.workerFetch=async(cfg,path)=>{ if(path==='/send-line-group') throw new Error('LINE push failed: 400'); return {ok:true}; };
     const d=await notifyAdminGroupLine('ทดสอบ');
     out.fail=[d.sent, /LINE push failed/.test(d.reason||'')];
+    // ปุ่มทดสอบ (Admin) แสดงผลจริงทั้ง 3 กรณี
+    const toasts=[]; window.smlToast=(m)=>toasts.push(m);
+    CURRENT_SESSION_USER=MASTER_USERS.find(u=>u[0]==='ADM1');
+    window.workerFetch=async()=>({ok:true}); await testLineGroup();
+    window.workerFetch=async()=>{ const e=new Error('ยังไม่ได้ตั้งค่า LINE_GROUP_ID ใน Worker'); throw e; }; await testLineGroup();
+    window.workerFetch=async()=>{ throw new Error('LINE push failed: 400'); }; await testLineGroup();
+    out.toasts=toasts;
     return out;
   });
+  ok(/✅/.test(r.toasts[0])&&/LINE_GROUP_ID/.test(r.toasts[1])&&/❌.*400/.test(r.toasts[2]),'ปุ่มทดสอบแจ้งผลจริงทั้ง 3 กรณี: '+r.toasts.join(' | '));
   ok(r.group.join()==='true,true,true,true','ส่งกลุ่ม LINE (ไม่มีคะแนน) และอีเมล Admin ยังส่ง: '+r.group);
   ok(r.missing.join()==='true,2','สายบังคับบัญชาไม่ครบ → แจ้งกลุ่มด้วย: '+r.missing);
   ok(r.noGroup.join()==='false,true,true','ไม่ตั้ง LINE_GROUP_ID → ข้ามเงียบๆ อีเมลยังส่ง: '+r.noGroup);
