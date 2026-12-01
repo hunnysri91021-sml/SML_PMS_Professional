@@ -35,6 +35,11 @@
  *                          "Basic settings" ของ Messaging API channel เดียวกันใน LINE Developers
  *                          Console) ใช้ตรวจลายเซ็น x-line-signature ของ webhook ด้านล่าง เพื่อ
  *                          พิสูจน์ว่าคำขอมาจาก LINE จริง ไม่ใช่ใครก็ได้ยิงมาปลอมๆ
+ *        LINE_GROUP_ID (ไม่บังคับ, #340) = Group ID ของ "กลุ่ม LINE Admin/HR" (ขึ้นต้นด้วย C) — ตั้งแล้ว
+ *                          ระบบจะส่งประกาศภายในทีม (มีคนส่งแบบประเมิน, สายบังคับบัญชาไม่ครบ, สรุปเตือน
+ *                          อัตโนมัติของ Admin) เข้ากลุ่มนี้ วิธีได้ค่า: เปิด "Allow bot to join group chats"
+ *                          ใน LINE Official Account Manager → เชิญบอทเข้ากลุ่ม → พิมพ์คำว่า groupid ในกลุ่ม
+ *                          บอทจะตอบ Group ID กลับมา (ต้องตั้ง Webhook ตามข้อ 5 ก่อน)
  *   4. คัดลอก URL ของ Worker (เช่น https://sml-pms-proxy.<ชื่อบัญชี>.workers.dev) ไปกรอกที่
  *      หน้า "เชื่อมต่อ MS365 Excel" → แท็บ "ขั้นตอนตั้งค่า" ช่อง "Proxy URL" / "Proxy API Key"
  *      (ช่องเดียวกันนี้ยังเป็นที่เว็บเรียก /send-line ผ่าน ไม่มีหน้าตั้งค่าแยกสำหรับ LINE)
@@ -175,6 +180,21 @@ export default {
         }
         await sendLineMulticast(env.LINE_CHANNEL_ACCESS_TOKEN, userIds, message);
         return json({ ok: true, count: userIds.length }, 200, cors);
+      }
+
+      /* #340: ส่งข้อความเข้า "กลุ่ม LINE ของ Admin/HR" (env LINE_GROUP_ID, ขึ้นต้นด้วย C) — ใช้แจ้งประกาศภายในทีม
+         (มีคนส่งแบบประเมิน, สายบังคับบัญชาไม่ครบ) ไม่ใช่ผลรายบุคคล ผู้ใช้ที่ล็อกอินแล้วเรียกได้ แต่ข้อความถูกจำกัด
+         ความยาวและติดป้าย [SML PMS] เสมอ (กันใช้ Worker ยิงข้อความอื่นเข้ากลุ่มยาวๆ) ไม่ตั้ง LINE_GROUP_ID = notConfigured
+         (เว็บถือเป็น "ไม่ได้ใช้ช่องทางนี้" ไม่ใช่ error) */
+      if (url.pathname === '/send-line-group' && request.method === 'POST') {
+        const { message } = await request.json();
+        if (!message || typeof message !== 'string') return json({ error: 'missing message' }, 400, cors);
+        if (!env.LINE_GROUP_ID) return json({ error: 'ยังไม่ได้ตั้งค่า LINE_GROUP_ID ใน Worker', notConfigured: true }, 400, cors);
+        if (!env.LINE_CHANNEL_ACCESS_TOKEN) return json({ error: 'ยังไม่ได้ตั้งค่า LINE_CHANNEL_ACCESS_TOKEN ใน Worker' }, 500, cors);
+        let text = message.trim();
+        if (!text.startsWith('[SML PMS]')) text = '[SML PMS] ' + text;
+        await pushLineMessage(env.LINE_CHANNEL_ACCESS_TOKEN, env.LINE_GROUP_ID, [{ type: 'text', text: text.slice(0, 1000) }]);
+        return json({ ok: true }, 200, cors);
       }
 
       /* #173: ผู้ใช้ขอให้พนักงานกดรับทราบผลได้ตรงในแชท LINE เอง (ไม่ต้องเปิดเว็บ) — ส่ง Buttons
@@ -900,9 +920,31 @@ async function handleLineWebhook(request, env, ctx) {
   } catch (e) {
     return new Response('bad json', { status: 400 });
   }
-  const events = Array.isArray(payload.events) ? payload.events : [];
+  let events = Array.isArray(payload.events) ? payload.events : [];
+
+  /* #340: event จากกลุ่ม/ห้องแชท (source.type = group|room) — ไม่ใช่การลงทะเบียนพนักงาน จึงไม่ตรวจรหัสพนักงาน
+     (ไม่งั้นทุกข้อความในกลุ่มจะถูกตอบ "ไม่พบรหัสพนักงาน") รับเฉพาะคำสั่ง "groupid" (ไม่สนตัวพิมพ์) → บอตตอบ Group ID
+     กลับในกลุ่มนั้น เพื่อให้ Admin เอาไปใส่ LINE_GROUP_ID ใน Cloudflare โดยไม่ต้องใช้ Graph เลย */
+  const groupCmds = [];
+  events = events.filter((ev) => {
+    const st = ev && ev.source && ev.source.type;
+    if (st !== 'group' && st !== 'room') return true;
+    if (ev.type === 'message' && ev.message && ev.message.type === 'text'
+        && String(ev.message.text || '').trim().toLowerCase() === 'groupid' && ev.replyToken) groupCmds.push(ev);
+    return false;
+  });
+  const handleGroupCmds = async () => {
+    for (const ev of groupCmds) {
+      const gid = ev.source.groupId || ev.source.roomId || '';
+      await replyLine(env.LINE_CHANNEL_ACCESS_TOKEN, ev.replyToken,
+        `Group ID ของกลุ่มนี้คือ:\n${gid}\n\nนำค่านี้ไปตั้งเป็นตัวแปร LINE_GROUP_ID ใน Cloudflare Worker แล้วกด Deploy`
+      ).catch((e) => console.error('groupid reply failed:', (e && e.message) || e));
+    }
+  };
 
   const processEvents = async () => {
+    await handleGroupCmds();
+    if (!events.length) return; // มีแต่ event ของกลุ่ม — ไม่ต้องเรียก Graph
     try {
       const token = await getAppToken(env);
       const { driveId, itemId } = await resolveSite(env, token);
@@ -1943,35 +1985,41 @@ async function runReminderCron(env, opts) {
       const selfMsg = `[SML PMS] เตือน: "${step.name}" ${when} (${end}) — คุณยัง${stage === 'ack' ? 'ไม่ได้รับทราบผลการประเมิน' : 'ไม่ได้ส่งแบบประเมิน'} กรุณาดำเนินการภายในกำหนด${appUrl}`;
       const names = pending.slice(0, 20).map((e) => String(e[1] || e[0]).trim()).join(', ') + (pending.length > 20 ? ` …และอีก ${pending.length - 20} คน` : '');
       const adminMsg = `[SML PMS] สรุปความคืบหน้า: "${step.name}" รอบ ${year} ${when} (${end}) — ยังไม่เสร็จ ${pending.length} จาก ${people.length} คน\n${names}${appUrl}`;
-      const sends = [...toSelf.map((e) => ({ e, text: selfMsg })), ...admins.map((e) => ({ e, text: adminMsg }))];
-      const item = { cycle: cid, year, step: step.name, days, end, pending: pending.length, selfRecipients: toSelf.length, adminRecipients: admins.length, emailSent: 0, lineSent: 0, errors: [] };
+      const sends = [...toSelf.map((e) => ({ e, text: selfMsg })), ...admins.map((e) => ({ e, text: adminMsg, admin: true }))];
+      const item = { cycle: cid, year, step: step.name, days, end, pending: pending.length, selfRecipients: toSelf.length, adminRecipients: admins.length, emailSent: 0, lineSent: 0, groupSent: 0, errors: [] };
+      /* #340: ตั้ง LINE_GROUP_ID แล้ว → สรุปของ Admin ส่งเข้ากลุ่มครั้งเดียว (ไม่ส่ง LINE รายคนซ้ำ) อีเมลยังส่งตามเดิม */
+      const groupOn = !!(useLine && env.LINE_GROUP_ID && env.LINE_CHANNEL_ACCESS_TOKEN);
       if (!dryRun) {
         const lineTo = new Map(); // userId → รวมข้อความ (ผู้ดูแลรับสรุป + ข้อความตัวเอง ถ้าซ้ำ ส่งทั้งคู่)
-        for (const { e, text } of sends) {
+        for (const { e, text, admin } of sends) {
           const em = String(e[9] || '').trim();
           if (useEmail && em && env.SEND_AS_EMAIL) {
             try { await sendMail(token, env.SEND_AS_EMAIL, em, String(e[1] || ''), '[SML PMS] แจ้งเตือนกำหนดการ: ' + step.name, text); item.emailSent++; }
             catch (err) { item.errors.push('อีเมล ' + String(e[0]) + ': ' + String((err && err.message) || err).slice(0, 80)); }
           }
           const lid = lineOf(e);
-          if (useLine && lid && env.LINE_CHANNEL_ACCESS_TOKEN) { if (!lineTo.has(text)) lineTo.set(text, []); lineTo.get(text).push(lid); }
+          if (useLine && lid && env.LINE_CHANNEL_ACCESS_TOKEN && !(admin && groupOn)) { if (!lineTo.has(text)) lineTo.set(text, []); lineTo.get(text).push(lid); }
         }
         for (const [text, ids] of lineTo) {
           try { await sendLineMulticast(env.LINE_CHANNEL_ACCESS_TOKEN, [...new Set(ids)], text.slice(0, 4900)); item.lineSent += new Set(ids).size; }
           catch (err) { item.errors.push('LINE: ' + String((err && err.message) || err).slice(0, 80)); }
         }
-        if (item.emailSent + item.lineSent > 0) log[lk] = today; // ไม่มีใครได้รับเลย = ไม่จำ เผื่อรอบ cron ถัดไปลองใหม่
-        try { await appendRow(env, token, driveId, itemId, 'AuditLog', [new Date().toISOString(), 'ระบบ (Cron)', 'notify', `เตือนอัตโนมัติ "${step.name}" (${when}) อีเมล ${item.emailSent} / LINE ${item.lineSent}`, cid, `ค้าง ${pending.length} คน`, '']); } catch (err) { console.error('remind audit failed', String((err && err.message) || err)); }
+        if (groupOn && admins.length) {
+          try { await pushLineMessage(env.LINE_CHANNEL_ACCESS_TOKEN, env.LINE_GROUP_ID, [{ type: 'text', text: adminMsg.slice(0, 4900) }]); item.groupSent = 1; }
+          catch (err) { item.errors.push('กลุ่ม LINE: ' + String((err && err.message) || err).slice(0, 80)); }
+        }
+        if (item.emailSent + item.lineSent + item.groupSent > 0) log[lk] = today; // ไม่มีใครได้รับเลย = ไม่จำ เผื่อรอบ cron ถัดไปลองใหม่
+        try { await appendRow(env, token, driveId, itemId, 'AuditLog', [new Date().toISOString(), 'ระบบ (Cron)', 'notify', `เตือนอัตโนมัติ "${step.name}" (${when}) อีเมล ${item.emailSent} / LINE ${item.lineSent}${item.groupSent ? ' / กลุ่ม LINE 1' : ''}`, cid, `ค้าง ${pending.length} คน`, '']); } catch (err) { console.error('remind audit failed', String((err && err.message) || err)); }
       }
       items.push(item);
     }
   }
-  if (!dryRun && items.some((i) => i.emailSent + i.lineSent > 0)) {
+  if (!dryRun && items.some((i) => i.emailSent + i.lineSent + i.groupSent > 0)) {
     const cutoff = thaiToday(Date.now() - 60 * 86400000);
     for (const k of Object.keys(log)) if (String(log[k]) < cutoff) delete log[k];
     await upsertRow(token, driveId, itemId, 'FormWeights', 0, '__remindlog__', ['__remindlog__', JSON.stringify(log), new Date().toISOString()]);
   }
-  return { date: today, dryRun, on: !!st.on, channels: { email: useEmail && !!env.SEND_AS_EMAIL, line: useLine && !!env.LINE_CHANNEL_ACCESS_TOKEN }, items };
+  return { date: today, dryRun, on: !!st.on, channels: { email: useEmail && !!env.SEND_AS_EMAIL, line: useLine && !!env.LINE_CHANNEL_ACCESS_TOKEN, group: useLine && !!env.LINE_GROUP_ID && !!env.LINE_CHANNEL_ACCESS_TOKEN }, items };
 }
 
 function json(obj, status, headers) {

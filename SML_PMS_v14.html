@@ -10131,12 +10131,30 @@ function saveEvaluationLocal(payload){
    (ดู CLAUDE.md #26 — ความสำเร็จของ action อัตโนมัติแบบนี้ห้ามสันนิษฐานเอง ต้อง best-effort และ
    ไม่บล็อกการส่งแบบประเมินหลักถ้าส่งอีเมลไม่สำเร็จ) ส่งหา Admin/Admin ระบบ "ทุกคน" ที่มีอีเมลจริง
    ในระบบ ไม่ใช่แค่คนแรก เพราะไม่รู้ว่าใครเป็นคนที่ดูแลรอบนี้อยู่จริง */
+/* #340: ส่งประกาศสั้นๆ เข้า "กลุ่ม LINE Admin/HR" ผ่าน Worker /send-line-group (ตั้ง LINE_GROUP_ID ที่ Worker)
+   best-effort: ไม่ได้ตั้งกลุ่ม = ถือว่าไม่ได้ใช้ช่องทางนี้ (ไม่ log ไม่ error); ล้มเหลวอย่างอื่น = log ลง Sync Log
+   (ห้ามเงียบ #66) ใช้กับข้อความภายในทีมเท่านั้น ห้ามใส่คะแนน/ผลประเมินรายบุคคล (ทุกคนในกลุ่มเห็นหมด, PDPA) */
+async function notifyAdminGroupLine(text){
+  const cfg = loadMs365Config();
+  if(!isWorkerConfigured(cfg)) return { sent:false, reason:'ยังไม่ได้ตั้งค่า Proxy (MS365)' };
+  try{
+    await workerFetch(cfg, '/send-line-group', { method:'POST', body: JSON.stringify({ message:text }) });
+    appendSyncLog('แจ้งกลุ่ม LINE Admin: ส่งแล้ว', true);
+    return { sent:true };
+  }catch(e){
+    const msg = String((e&&e.message)||e);
+    if(/LINE_GROUP_ID/.test(msg)) return { sent:false, reason:'ยังไม่ได้ตั้งค่า LINE_GROUP_ID', notConfigured:true };
+    appendSyncLog('แจ้งกลุ่ม LINE Admin ไม่สำเร็จ: ' + msg, false);
+    return { sent:false, reason:msg };
+  }
+}
 async function notifyAdminOfEvalSubmission(payload){
   const cfg = loadMs365Config();
   if(!isWorkerConfigured(cfg)) return { sent:0, reason:'ยังไม่ได้ตั้งค่า Proxy (MS365)' };
-  const admins = MASTER_USERS.filter(u => ['admin','sysadmin'].includes(u[2]) && u[15]);
-  if(!admins.length) return { sent:0, reason:'ไม่มี Admin ที่มีอีเมลบันทึกไว้ในระบบ' };
   const [empCode, empName, cycle, level] = payload;
+  const group = await notifyAdminGroupLine(`มีการส่งแบบประเมิน — ${empName} (${empCode}) รอบ ${cycle} ระดับแบบฟอร์ม ${level} กรุณาเข้าเว็บเพื่อตรวจสอบ/ดำเนินการขั้นถัดไป`);
+  const admins = MASTER_USERS.filter(u => ['admin','sysadmin'].includes(u[2]) && u[15]);
+  if(!admins.length) return { sent:0, group, reason:'ไม่มี Admin ที่มีอีเมลบันทึกไว้ในระบบ' };
   const subject = `[SML PMS] มีการส่งแบบประเมิน — ${empName} (${empCode})`;
   const body = `มีการส่งแบบประเมินใหม่เข้าสู่ระบบ SML PMS\n\nพนักงาน: ${empName} (${empCode})\nรอบ: ${cycle}\nระดับแบบฟอร์ม: ${level}\nวันที่ส่ง: ${new Date().toLocaleString('th-TH')}\n\nกรุณาเข้าเว็บ SML PMS เพื่อตรวจสอบและดำเนินการขั้นตอนถัดไป (สอบทาน/Calibration/อนุมัติ)\n\n(อีเมลนี้ส่งโดยระบบอัตโนมัติ กรุณาอย่าตอบกลับอีเมลฉบับนี้)`;
   let sent = 0;
@@ -10146,7 +10164,7 @@ async function notifyAdminOfEvalSubmission(payload){
       sent++;
     }catch(e){ /* best-effort ต่อคน — คนหนึ่งส่งไม่สำเร็จไม่ควรกันไม่ให้ส่งหาคนอื่นต่อ */ }
   }
-  return { sent, total: admins.length };
+  return { sent, total: admins.length, group };
 }
 
 /* แจ้ง Admin ว่าพนักงานคนหนึ่งถูกบล็อกไม่ให้ส่งแบบประเมิน เพราะไม่มีผู้สอบทาน/อนุมัติจริงในสายบังคับ
@@ -10157,9 +10175,10 @@ async function notifyAdminOfEvalSubmission(payload){
 async function notifyAdminOfMissingReviewChain(payload){
   const cfg = loadMs365Config();
   if(!isWorkerConfigured(cfg)) return { sent:0, reason:'ยังไม่ได้ตั้งค่า Proxy (MS365)' };
-  const admins = MASTER_USERS.filter(u => ['admin','sysadmin'].includes(u[2]) && u[15]);
-  if(!admins.length) return { sent:0, reason:'ไม่มี Admin ที่มีอีเมลบันทึกไว้ในระบบ' };
   const [empCode, empName, cycle, level] = payload;
+  const group = await notifyAdminGroupLine(`ส่งแบบประเมินไม่ได้ — ${empName} (${empCode}) รอบ ${cycle} ไม่มีผู้สอบทาน/อนุมัติในสายบังคับบัญชาเลย กรุณากำหนดหัวหน้า (L1–L4) ที่ "ผู้ใช้ & สิทธิ์"`);
+  const admins = MASTER_USERS.filter(u => ['admin','sysadmin'].includes(u[2]) && u[15]);
+  if(!admins.length) return { sent:0, group, reason:'ไม่มี Admin ที่มีอีเมลบันทึกไว้ในระบบ' };
   const subject = `[SML PMS] ไม่สามารถส่งแบบประเมินได้ — ไม่มีผู้สอบทาน (${empName})`;
   const body = `พนักงาน ${empName} (${empCode}) พยายามส่งแบบประเมิน รอบ ${cycle} แต่ระบบบล็อกไว้ เพราะไม่พบผู้สอบทาน/อนุมัติในสายบังคับบัญชาของพนักงานคนนี้เลยแม้แต่ระดับเดียว (หัวหน้าแผนก/ผจก.ส่วน/GM)\n\nกรุณาเข้าเว็บ SML PMS ไปที่ "ตั้งค่าผู้ใช้ & บทบาท" เพื่อกำหนดสายบังคับบัญชาของพนักงานคนนี้ให้มีผู้สอบทานอย่างน้อย 1 คน ก่อนพนักงานจะส่งแบบประเมินได้\n\n(อีเมลนี้ส่งโดยระบบอัตโนมัติ กรุณาอย่าตอบกลับอีเมลฉบับนี้)`;
   let sent = 0;
@@ -10169,7 +10188,7 @@ async function notifyAdminOfMissingReviewChain(payload){
       sent++;
     }catch(e){ /* best-effort ต่อคน */ }
   }
-  return { sent, total: admins.length };
+  return { sent, total: admins.length, group };
 }
 
 /* แจ้งอีเมลกลับไปหา "ผู้ดำเนินการก่อนหน้า" (คนที่สอบทาน L2/Calibration/อนุมัติ/ตีกลับใบนี้ล่าสุด —
@@ -10812,7 +10831,7 @@ async function saveEvaluationToMs365(status='Draft'){
     /* #333: พนักงานส่งแบบประเมินตนเองแล้ว ต้องแจ้งผู้ประเมินคนถัดไป (อีเมล+LINE) เหมือนทุกขั้นสอบทาน (#242)
        เดิมแจ้งเฉพาะ Admin ทางอีเมล ผู้ประเมินจึงไม่ได้รับ LINE เลย */
     const nextRes = await notifyNextEvaluators([{empCode:payload[0],cycle:payload[2],level:payload[3]}]).catch(()=>({notified:0,total:0,reason:'เกิดข้อผิดพลาด'}));
-    const notifNote = (notif.sent ? ` · แจ้งเตือน Admin ทางอีเมลแล้ว ${notif.sent} คน` : '') + nextNotifyToast(nextRes);
+    const notifNote = (notif.sent ? ` · แจ้งเตือน Admin ทางอีเมลแล้ว ${notif.sent} คน` : '') + (notif.group && notif.group.sent ? ' · แจ้งกลุ่ม LINE Admin แล้ว' : '') + nextNotifyToast(nextRes);
     if(pushResult.ok) smlToast('ส่งแบบประเมินไป Excel แล้ว' + notifNote,'ok');
     else smlToast('บันทึกสำรองใน Browser แล้ว แต่ส่ง Excel ไม่สำเร็จ: ' + pushResult.error + notifNote,'warn');
     if(typeof appendAuditLog==='function' && notif.sent) appendAuditLog('evaluation','แจ้งเตือน Admin ทางอีเมล (ส่งแบบประเมิน)', payload[0], notif.sent+'/'+notif.total+' คน');
