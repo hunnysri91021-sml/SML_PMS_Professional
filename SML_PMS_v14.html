@@ -10917,6 +10917,13 @@ function updateMyAttNav(){
   const n=document.getElementById('navMyAtt'); if(!n) return; const me=CURRENT_SESSION_USER;
   n.style.display=(me&&isAttReleased(null,me[0])&&ATTENDANCE[me[0]])?'flex':'none';
 }
+/* #347: ใบรับรองแพทย์สะสม (เก็บเป็นข้อความ วัน.ชม.นาที เช่น 10.5.0) — แสดงเป็น "10 วัน 5 ชม. 0 นาที"; ค่าว่าง = "—", รูปแบบอื่นแสดงตามที่บันทึก (ไม่เดา #14) */
+function myMedCertText(code){
+  const v=String((ATTENDANCE[code]&&ATTENDANCE[code].medCert)||'').trim();
+  if(!v) return '—';
+  const m=v.match(/^(\d+)\.(\d+)\.(\d+)$/);
+  return m ? `${+m[1]} วัน ${+m[2]} ชม. ${+m[3]} นาที` : v;
+}
 function renderMyAttStats(){
   try{ updateMyAttNav(); }catch(e){}
   const card=document.getElementById('myAttStatsCard'); if(!card) return;
@@ -10932,6 +10939,7 @@ function renderMyAttStats(){
   document.getElementById('myAttStatsBody').innerHTML=
     row('มาสาย / กลับก่อน (ครั้ง)',`${b.late} / ${b.early}`)+row('เทียบเป็นวันลา (÷8 ปัดลง)',b.lateDays+' วัน')+row('ขาดงาน',b.absent+' วัน')
     +row('ลากิจ',escH(b.personalDHM))+row('ลาป่วย',escH(b.sickDHM))+row('ป่วย+กิจที่นับคะแนน',b.leaveCounted+' วัน')
+    +row('ใบรับรองแพทย์สะสม',escH(myMedCertText(me[0])))
     +row('วันลารวมที่ใช้คิดคะแนน',b.zDays+' วัน')+row('คะแนนเวลาทำงาน (Z)',zTxt)
     +'<div style="font-size:11px;color:var(--text3);margin-top:8px">เป็นข้อมูลเบื้องต้นเพื่อให้ตรวจสอบ ไม่ใช่ผลประเมินสุดท้าย · หากไม่ถูกต้องแจ้ง HR</div>';
   card.style.display='';
