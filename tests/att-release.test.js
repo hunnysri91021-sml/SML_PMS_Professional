@@ -13,7 +13,8 @@ const {open,ok,done,INJECT}=require('./helpers');
     window.isWorkerConfigured=()=>true; window.__calls=[];
     window.workerFetch=async(c,path,o)=>{ window.__calls.push({path,body:JSON.parse(o.body)}); return {ok:true}; };
     // ก่อนเปิด: พนักงานไม่เห็น
-    __login(MASTER_USERS.find(u=>u[0]==='EA1')); renderMyResult();
+    __login(MASTER_USERS.find(u=>u[0]==='EA1')); renderMyAttStats();
+    out.navBefore=document.getElementById('navMyAtt').style.display;
     out.before=document.getElementById('myAttStatsCard').style.display;
     out.relBefore=isAttReleased();
     // พนักงานกดเปิดเองไม่ได้
@@ -26,11 +27,12 @@ const {open,ok,done,INJECT}=require('./helpers');
     out.line=window.__calls.filter(c=>c.path==='/send-line').map(c=>c.body.userIds);
     out.msgNoScore=!/คะแนน Z\s*[=:]\s*\d|\d+\.\d\d/.test((window.__calls.find(c=>c.path==='/send-mail')||{body:{body:''}}).body.body);
     // พนักงานเห็นของตัวเอง
-    __login(MASTER_USERS.find(u=>u[0]==='EA1')); renderMyResult();
+    __login(MASTER_USERS.find(u=>u[0]==='EA1')); renderMyAttStats();
+    out.navAfter=document.getElementById('navMyAtt').style.display; out.inResult=!!document.querySelector('#pg-myresult #myAttStatsCard');
     out.after=document.getElementById('myAttStatsCard').style.display;
     out.text=document.getElementById('myAttStatsBody').textContent;
     // คนไม่มีข้อมูลเวลา ไม่เห็นการ์ด
-    __login(MASTER_USERS.find(u=>u[0]==='EB1')); renderMyResult();
+    __login(MASTER_USERS.find(u=>u[0]==='EB1')); renderMyAttStats();
     out.noRec=document.getElementById('myAttStatsCard').style.display;
     // sync ข้ามเครื่อง: remote ปิด (ใหม่กว่า) → ปิดตาม
     const cy=String(getCurrentEvalCycleYear());
@@ -38,6 +40,7 @@ const {open,ok,done,INJECT}=require('./helpers');
     out.afterRemoteOff=isAttReleased();
     return out;
   });
+  ok(r.navBefore==='none'&&r.navAfter==='flex'&&!r.inResult,'เมนู/หน้าแยกจากผลประเมิน: ซ่อนก่อนเปิด แสดงหลังเปิด');
   ok(r.before==='none'&&!r.relBefore,'ก่อนเปิด พนักงานไม่เห็นการ์ด');
   ok(!r.empBlocked,'พนักงานเปิดเองไม่ได้');
   ok(r.relAfter,'Admin เปิดให้ดูได้');
