@@ -786,6 +786,14 @@ input[type="checkbox"]{accent-color:#0b63ce}
 </style>
 
 <style>
+.net-busy{position:fixed;left:50%;bottom:18px;transform:translate(-50%,20px);z-index:100000;max-width:calc(100vw - 28px);
+  display:flex;align-items:center;gap:9px;padding:10px 16px;border-radius:999px;font-size:13px;font-weight:700;
+  background:#0f2742;color:#fff;box-shadow:0 8px 24px rgba(15,39,66,.28);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+.net-busy.show{opacity:1;transform:translate(-50%,0)}
+.net-busy.done{background:#127a43}
+.net-busy.fail{background:#b45309}
+.nb-spin{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:nbspin .8s linear infinite;flex:0 0 auto}
+@keyframes nbspin{to{transform:rotate(360deg)}}
 .sml-live{
   display:inline-flex;align-items:center;gap:6px;
   margin-left:4px;padding:5px 9px;
@@ -9098,7 +9106,56 @@ async function getGraphToken(){
   }
 }
 
+/* #350: ตัวบอกสถานะ "กำลังโหลด/บันทึกข้อมูลกับ Excel" — นับทุกคำขอที่ยังค้างอยู่ (Worker + Graph ตรง)
+   ถ้ายังไม่เสร็จเกิน 0.4 วินาทีจะมีแถบลอยด้านล่างจอบอกจำนวนรายการ; เสร็จแล้วขึ้น ✓ สั้นๆ; ล้มเหลว = ⚠️ ชี้ไป Sync Log
+   (ไม่นับ /system-status ที่ถามเบื้องหลังทุก 60 วินาที เพราะไม่ใช่ข้อมูลที่ผู้ใช้รอ) */
+let _netCount=0,_netFail=0,_netTimer=null,_netShowing=false,_netHideTimer=null;
+function netBusyEl(){
+  let el=document.getElementById('netBusy');
+  if(!el && document.body){
+    el=document.createElement('div'); el.id='netBusy'; el.setAttribute('role','status'); el.setAttribute('aria-live','polite');
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function netBusyRender(kind){
+  const el=netBusyEl(); if(!el) return;
+  clearTimeout(_netHideTimer);
+  _netShowing=true;
+  if(kind==='busy'){
+    el.className='net-busy show busy';
+    el.innerHTML='<span class="nb-spin"></span><span>กำลังโหลด/บันทึกข้อมูลกับ Excel… ('+_netCount+' รายการ) กรุณารอสักครู่</span>';
+  }else if(kind==='fail'){
+    el.className='net-busy show fail';
+    el.innerHTML='<span>⚠️ มี '+_netFail+' รายการไม่สำเร็จ — ดูรายละเอียดที่ Sync Log (หน้า MS365)</span>';
+  }else{
+    el.className='net-busy show done';
+    el.innerHTML='<span>✓ โหลด/บันทึกข้อมูลเสร็จแล้ว</span>';
+  }
+  if(kind!=='busy'){
+    _netHideTimer=setTimeout(()=>{ el.className='net-busy'; _netShowing=false; }, kind==='fail'?5000:2200);
+  }
+}
+function netBusyBegin(path){
+  if(path && String(path).indexOf('/system-status')===0) return function(){};
+  _netCount++;
+  if(_netShowing) netBusyRender('busy');
+  else if(!_netTimer){ _netTimer=setTimeout(()=>{ _netTimer=null; if(_netCount>0) netBusyRender('busy'); },400); }
+  let ended=false;
+  return function(failed){
+    if(ended) return; ended=true;
+    _netCount=Math.max(0,_netCount-1);
+    if(failed) _netFail++;
+    if(_netCount>0){ if(_netShowing) netBusyRender('busy'); return; }
+    if(_netTimer){ clearTimeout(_netTimer); _netTimer=null; }
+    if(_netShowing){ const f=_netFail; _netFail=0; netBusyRender(f?'fail':'done'); } else { _netFail=0; }
+  };
+}
 async function graphFetch(url, options={}){
+  const end=netBusyBegin(url);
+  try{ const r=await _graphFetchImpl(url, options); end(false); return r; }catch(e){ end(true); throw e; }
+}
+async function _graphFetchImpl(url, options={}){
   const token = await getGraphToken();
   const res = await fetch(url, {
     ...options,
@@ -9134,6 +9191,10 @@ function getWorkerToken(){ try{ return sessionStorage.getItem(WORKER_TOKEN_KEY) 
 function clearWorkerToken(){ try{ sessionStorage.removeItem(WORKER_TOKEN_KEY); }catch(e){} }
 let _workerReauthPending = false;
 async function workerFetch(cfg, path, options={}){
+  const end=netBusyBegin(path);
+  try{ const r=await _workerFetchImpl(cfg, path, options); end(false); return r; }catch(e){ end(true); throw e; }
+}
+async function _workerFetchImpl(cfg, path, options={}){
   /* #265: ทุกเส้นทางยกเว้น /auth/login ต้องแนบบัตรผ่าน (Bearer token) ที่ได้จากการล็อกอินที่ Worker */
   const token = getWorkerToken();
   if(!path.startsWith('/auth/') && !token){
