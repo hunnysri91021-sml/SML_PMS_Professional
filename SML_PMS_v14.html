@@ -6150,7 +6150,7 @@ function attendanceBreakdown(code){
     personalDHM:fmtLeaveDHM(leaveMinutes(a,'personal')), sickDHM:fmtLeaveDHM(leaveMinutes(a,'sick')),
     totalDHM:fmtLeaveDHM(leaveMinutes(a,'personal')+leaveMinutes(a,'sick')), leaveCounted:leaveCountedDays(a) };
 }
-const ATT_EXPORT_HEADERS = ['สาย (ครั้ง)','กลับก่อน (ครั้ง)','สาย+กลับก่อน (ครั้ง)','เทียบเป็นวันลา (÷8 ปัดลง)','ลากิจ (วัน)','ลาป่วย (วัน)','ขาดงาน (วัน)','วันลารวม (สูตร Z)','สถานะข้อมูลเวลา','ลากิจ (วัน ชม. นาที)','ลาป่วย (วัน ชม. นาที)','รวมป่วย+กิจ (วัน ชม. นาที)','ป่วย+กิจที่นับคะแนน (วัน, เศษ≥4ชม.=0.5)',
+const ATT_EXPORT_HEADERS_RAW = ['สาย (ครั้ง)','กลับก่อน (ครั้ง)','สาย+กลับก่อน (ครั้ง)','เทียบเป็นวันลา (÷8 ปัดลง)','ลากิจ (วัน)','ลาป่วย (วัน)','ขาดงาน (วัน)','วันลารวม (สูตร Z)','สถานะข้อมูลเวลา','ลากิจ (วัน ชม. นาที)','ลาป่วย (วัน ชม. นาที)','รวมป่วย+กิจ (วัน ชม. นาที)','ป่วย+กิจที่นับคะแนน (วัน, เศษ≥4ชม.=0.5)',
   /* #354: แยก วัน/ชม./นาที เป็นตัวเลขทุกประเภทการลา (ต่อท้ายเพื่อไม่ให้ตำแหน่งคอลัมน์เดิมเลื่อน; "กิจ (วัน)" เดิมอยู่คอลัมน์ที่ 5) */
   'ลากิจ (ชม.)','ลากิจ (นาที)','ลาป่วย (ชม.)','ลาป่วย (นาที)','รวมป่วย+กิจ (วัน)','รวมป่วย+กิจ (ชม.)','รวมป่วย+กิจ (นาที)','สาย/กลับก่อน (นาทีรวม)'];
 function attDHMNums(a){
@@ -6160,13 +6160,13 @@ function attDHMNums(a){
   return [n(a.personalHr),n(a.personalMin),n(a.sickHr),n(a.sickMin),
     n(a.personalDay)+n(a.sickDay), n(a.personalHr)+n(a.sickHr), n(a.personalMin)+n(a.sickMin), n(a.lateMin)];
 }
-function attendanceExportCells(code){
+function attendanceExportCells_RAW(code){
   const b = attendanceBreakdown(code);
   return [b.late,b.early,b.lateEarly,b.lateDays,b.personal,b.sick,b.absent,b.zDays, b.hasRecord?'มีข้อมูล':'ไม่มีข้อมูลเวลา', b.personalDHM,b.sickDHM,b.totalDHM,b.leaveCounted, ...attDHMNums(ATTENDANCE[code])];
 }
 /* #352: แถว "รวม" ท้ายไฟล์ Export ที่ใช้ ATT_EXPORT_HEADERS — ช่องเรียงตรงกับหัวคอลัมน์ชุดนี้ (13 ช่อง) รวมเฉพาะคนที่มีข้อมูลเวลาจริง
    (คนไม่มีข้อมูลเว้นว่างอยู่แล้ว #229 จึงไม่นับ); วัน-ช.ม.-นาทีรวมเป็นนาทีแล้วแปลงกลับด้วย fmtLeaveDHM แบบเดียวกับรายบุคคล */
-function attendanceExportTotals(codes){
+function attendanceExportTotals_RAW(codes){
   const list=(codes||[]).filter(c=>ATTENDANCE[c]);
   if(!list.length) return null;
   const t={late:0,early:0,lateEarly:0,lateDays:0,personal:0,sick:0,absent:0,z:0,pm:0,sm:0,counted:0,nums:[0,0,0,0,0,0,0,0]};
@@ -6181,6 +6181,13 @@ function attendanceExportTotals(codes){
   return [t.late,t.early,t.lateEarly,t.lateDays,r2(t.personal),r2(t.sick),r2(t.absent),r2(t.z),
     'รวม '+list.length+' คน (มีข้อมูล)', fmtLeaveDHM(t.pm), fmtLeaveDHM(t.sm), fmtLeaveDHM(t.pm+t.sm), r2(t.counted), ...t.nums.map(r2)];
 }
+/* #356: จัดคอลัมน์ข้อมูลเวลาเป็นกลุ่มตามประเภทลา (สาย/กลับก่อน → ลากิจ วัน·ชม.·นาที → ลาป่วย → รวมป่วย+กิจ → ที่นับคะแนน/ขาดงาน/วันลารวม/สถานะ)
+   ลำดับ = ดัชนีของชุดเดิม (_RAW) — ทุก export ใช้ ATT_EXPORT_HEADERS/attendanceExportCells/attendanceExportTotals ชุดนี้ร่วมกันจึงเรียงตรงกันทุกไฟล์ */
+const ATT_EXPORT_ORDER = [0,1,2,20,3, 4,13,14,9, 5,15,16,10, 17,18,19,11, 12,6,7,8];
+const _attPerm = arr => arr ? ATT_EXPORT_ORDER.map(i=>arr[i]) : arr;
+const ATT_EXPORT_HEADERS = _attPerm(ATT_EXPORT_HEADERS_RAW);
+function attendanceExportCells(code){ return _attPerm(attendanceExportCells_RAW(code)); }
+function attendanceExportTotals(codes){ return _attPerm(attendanceExportTotals_RAW(codes)); }
 function zKeyForLevel(lv){ lv=(typeof LEVEL_CONFIG!=='undefined'&&LEVEL_CONFIG[lv]&&LEVEL_CONFIG[lv].base)||lv; return lv==='mgr' ? 'mgr' : (lv==='ldr'||lv==='super') ? 'ldr' : 'emp'; }
 function computeZScore(lv, empCode){
   const att = getAttendanceFor(empCode);
