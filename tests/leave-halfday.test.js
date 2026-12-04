@@ -17,7 +17,7 @@ const {open,ok,done,INJECT}=require('./helpers');
     o.score=(()=>{ ATTENDANCE['T9']={personalDay:6,personalHr:4}; return computeZScore('op','T9').score; })();
     o.fmt=fmtLeaveDHM(13*480+7*60+60);
     o.excelRow=(()=>{ __emp('T9'); ATTENDANCE['T9']={personalDay:1,personalHr:4,sickDay:3}; const r=buildAttendanceExcelRow('T9',ATTENDANCE['T9']); return {sick:r[5],pers:r[6]}; })();
-    o.cells=attendanceExportCells('T9').slice(-4).join('|');
+    o.cells=attendanceExportCells('T9').slice(9,13).join('|');
     return o;
   });
   ok(r.lt4===3,'เศษ <4 ชม. ไม่นับ (3d 3h59 = 3)');

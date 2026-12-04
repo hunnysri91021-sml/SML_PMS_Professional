@@ -9055,6 +9055,8 @@ touches employee/attendance/evaluation data.
 
 353. **เครื่องหมาย ⚠️ ข้างรหัสคนที่ข้อมูลเวลาขึ้น Excel ไม่สำเร็จ (หน้า Import ข้อมูลเวลา).** push ล้มเหลวเดิมมีแค่ Sync Log/toast ที่ผ่านไป ผู้ใช้ไม่รู้ว่า "ใคร" ค้าง. ตอนนี้ `attPushMark(code,err,where)` บันทึกลง `smlPmsAttPushFail` ({รหัส:{reason,at}}, localStorage) เมื่อ Attendance หรือ AttendanceDetail push ล้มเหลว (`pushAttendanceRowToExcel`/`pushAttendanceCodesToExcel`/`pushAttendanceDetailToExcel`) และ `attPushClear` เมื่อส่งสำเร็จ; `renderAttendanceList` ใส่ ⚠️ (tooltip = สาเหตุจริง, คลิก = `retryAttendancePush(code)`), ไฮไลต์แถว และแสดงแถบสรุป "N คนส่งไม่สำเร็จ" + ปุ่ม "ลองส่งใหม่ทั้งหมด". ไม่ตั้ง MS365 = ไม่ถือว่าล้มเหลว (ไม่ทำเครื่องหมาย). เครื่องหมายเป็นต่อเครื่อง (ไม่ sync). ทดสอบ: `tests/att-push-fail-mark.test.js`.
 
+354. **Export ข้อมูลเวลาทุกตัวมี วัน / ชม. / นาที แยกเป็นตัวเลขของทุกประเภทการลา (ต่อจาก #352).** เดิม `ATT_EXPORT_HEADERS` มี "ลากิจ/ลาป่วย (วัน)" เป็นตัวเลขวันอย่างเดียว ส่วนชม./นาทีอยู่ในข้อความรวม "x วัน y ชม. z นาที" ที่เอาไปรวม/กรองใน Excel ไม่ได้. ตอนนี้ต่อท้ายอีก 8 คอลัมน์ (`attDHMNums`): ลากิจ ชม./นาที, ลาป่วย ชม./นาที, รวมป่วย+กิจ วัน/ชม./นาที (บวกรายช่อง ไม่ทดหน่วย ตรงกับตารางหน้า Import และใบสรุป #291), สาย/กลับก่อน (นาทีรวม). **ต่อท้ายเพื่อไม่ให้ตำแหน่งคอลัมน์เดิมเลื่อน** (export ทุกตัว spread `...ATT_EXPORT_HEADERS`/`...attendanceExportCells` ต่อจากคอลัมน์ของตัวเอง; ขาดงานเป็นวันอย่างเดียวจึงไม่มี ชม./นาที). คนไม่มีข้อมูลเวลาเว้นว่าง (#14/#229) และ `attendanceExportTotals` รวมคอลัมน์ใหม่ด้วย (ตรงกับตารางหน้า Import). ทดสอบ: `tests/export-total-rows.test.js`, `tests/leave-halfday.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:

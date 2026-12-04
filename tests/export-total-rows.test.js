@@ -10,10 +10,11 @@ const r=await pg.evaluate(()=>{
   exportAttendanceList();
   const list=got; got=null;
   const tt=attendanceExportTotals(act);
-  return {last:list.rows[list.rows.length-1], hlen:list.h.length, tt, cols:ATT_EXPORT_HEADERS.length, nrows:list.rows.length};
+  const code1=act[0]; return {row1:attendanceExportCells(code1), last:list.rows[list.rows.length-1], hlen:list.h.length, tt, cols:ATT_EXPORT_HEADERS.length, nrows:list.rows.length};
 });
 const L=r.last;
 const ok = r.tt && r.tt.length===r.cols && L.length===r.hlen && L[0]==='รวม' && L[1]==='รวม 16 คน'.replace('16',String(r.nrows-1))
   && L[3]===3 && L[4]===1 && L[5]===4 && L[6]===0 && L[7]===3 && L[8]===1 && L[9]===1.5 && L[10]===10
-  && L[11]==='รวม 2 คน (มีข้อมูล)' && L[12]==='3 วัน 5 ชม. 10 นาที' && L[13]==='2 วัน 1 ชม. 25 นาที' && L[14]==='5 วัน 6 ชม. 35 นาที' && L[15]===5.5;
+  && L[11]==='รวม 2 คน (มีข้อมูล)' && L[12]==='3 วัน 5 ชม. 10 นาที' && L[13]==='2 วัน 1 ชม. 25 นาที' && L[14]==='5 วัน 6 ชม. 35 นาที' && L[15]===5.5
+  && L.slice(16,24).join(',')==='5,10,9,25,4,14,35,45' && r.row1.slice(13,21).join(',')==='3,10,5,20,3,8,30,30';
 console.log(ok?'PASS':'FAIL',JSON.stringify(r));await b.close();process.exit(ok?0:1)})();
