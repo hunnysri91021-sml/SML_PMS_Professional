@@ -2250,6 +2250,10 @@ img,svg,canvas{max-width:100%}
 
     <div class="al al-s" id="myResultBanner" style="display:none"><span>🎉</span><div id="myResultBannerText"></div></div>
     <div class="al al-w" id="myResultAttNote" style="display:none"><span>⚠️</span><div id="myResultAttNoteText"></div></div>
+    <div class="card" id="myAttStatsCard" style="display:none;margin-bottom:14px">
+      <div class="card-h"><div><h3>⏱️ สถิติเวลาทำงานและคะแนนวันลาของฉัน</h3><small style="color:#7b8796" id="myAttStatsSub"></small></div></div>
+      <div class="card-b" id="myAttStatsBody"></div>
+    </div>
     <div class="al al-i" id="myResultEmptyNotice" style="display:none"><span>ℹ️</span><div>ยังไม่มีผลการประเมินที่อนุมัติเสร็จสิ้นของคุณในระบบ — ตัวเลขด้านล่างจะแสดงทันทีที่มีผลประเมินสถานะ "Approved" บันทึกไว้</div></div>
 
     <div class="grid g3" style="margin-bottom:18px">
@@ -2625,6 +2629,18 @@ img,svg,canvas{max-width:100%}
           <div style="font-size:11px;color:var(--text3);margin-top:4px">ข้อความนี้จะแสดงต่อท้ายช่วงวันที่ในแบบประเมิน ใบพิมพ์ ฟอร์มสอบทาน และหน้า "ผลประเมิน" ของพนักงาน — ปิดติ๊กเมื่อข้อมูลครบแล้ว</div>
         </div>
         <div id="attPeriodMeta" style="font-size:11px;color:var(--text3);margin-top:8px"></div>
+      </div>
+    </div>
+
+    <div class="card" id="attReleaseCard" style="margin-bottom:14px">
+      <div class="card-h"><div><h3>📣 แจ้งพนักงานดูสถิติเวลาทำงาน/คะแนนวันลาของตนเอง</h3><small style="color:#7b8796">พนักงานจะเห็นสถิติของตนเองได้ก็ต่อเมื่อ Admin/HR กดเปิดให้ดูเท่านั้น (ต่อรอบประเมิน) — ใช้ให้พนักงานตรวจความถูกต้องก่อนเข้าสู่ขั้นประเมิน</small></div></div>
+      <div class="card-b">
+        <div id="attReleaseStatus" style="font-size:13px;margin-bottom:10px"></div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px">
+          <button class="btn btn-p" id="attReleaseBtn" onclick="releaseAttStats()">📣 เปิดให้พนักงานดู + แจ้งเตือน (อีเมล/LINE)</button>
+          <button class="btn" id="attReleaseOffBtn" onclick="withdrawAttStats()">🔒 ปิดการแสดงผล</button>
+        </div>
+        <div style="font-size:11px;color:var(--text3);margin-top:8px">พนักงานเห็นเฉพาะข้อมูลของตนเอง (จำนวนครั้ง/วันลา/วันลารวมที่นับคะแนน/คะแนน Z) ในเมนู "8. ผลประเมิน" · ข้อความแจ้งเตือนไม่ใส่ตัวเลขรายบุคคล</div>
       </div>
     </div>
 
@@ -6825,6 +6841,7 @@ function myResultStatusLabel(st){
 }
 function renderMyResult(){
   try{ renderAttPeriod(); }catch(e){}
+  try{ renderMyAttStats(); }catch(e){}
   const box = document.getElementById('pg-myresult');
   if(!box) return;
   const me = CURRENT_SESSION_USER;
@@ -10595,6 +10612,7 @@ function renderAttPeriod(){
   const adm=(typeof isAdminOrSysadmin==='function')&&isAdminOrSysadmin();
   if(f&&document.activeElement!==f) f.value=p.from||''; if(to&&document.activeElement!==to) to.value=p.to||'';
   [f,to,document.getElementById('attPeriodSaveBtn')].forEach(e=>{ if(e) e.disabled=!adm; });
+  try{ renderAttRelease(); }catch(e){}
   const m=document.getElementById('attPeriodMeta'); if(m) m.textContent=p.at?('บันทึกล่าสุด '+new Date(p.at).toLocaleString('th-TH')+(p.by?' โดย '+p.by:'')):'';
 }
 async function saveAttPeriod(){
@@ -10614,6 +10632,77 @@ async function saveAttPeriod(){
     catch(e){ appendSyncLog('Push ช่วงข้อมูลเวลาทำงานเข้า Excel ไม่สำเร็จ: '+(e&&e.message||e),false); }
   } else appendSyncLog('saveAttPeriod: ยังไม่ได้ตั้งค่า MS365 — บันทึกเฉพาะเครื่องนี้',false);
   smlToast('บันทึกช่วงข้อมูลแล้ว'+(pushed?'':' (เฉพาะเครื่องนี้ — ยังไม่ขึ้น Excel)'),pushed?'ok':'warn');
+}
+/* ===== เปิดให้พนักงานดูสถิติเวลาทำงาน/คะแนน Z ของตนเอง (Admin กดเปิด ต่อรอบ) — sync ผ่าน FormWeights '__attrelease__' =====
+   store: {รอบ:{on,at,by,n}} ใหม่กว่าชนะต่อรอบ. ก่อนเปิด พนักงานไม่เห็นสถิติ/คะแนน Z เลย (ไม่เดา, #14) */
+const ATT_RELEASE_KEY='smlPmsAttRelease';
+function getAttRelease(){ try{ const o=JSON.parse(localStorage.getItem(ATT_RELEASE_KEY)||'{}'); return (o&&typeof o==='object')?o:{}; }catch(e){ return {}; } }
+function isAttReleased(cycle){ const c=String(cycle||getCurrentEvalCycleYear()); const r=getAttRelease()[c]; return !!(r&&r.on); }
+function mergeAttReleaseRemote(remote){
+  if(!remote||typeof remote!=='object') return false; const local=getAttRelease(); let ch=false;
+  Object.keys(remote).forEach(k=>{ const r=remote[k]; if(r&&typeof r==='object'&&(!local[k]||!local[k].at||(r.at&&r.at>local[k].at))){ local[k]=r; ch=true; } });
+  if(ch){ localStorage.setItem(ATT_RELEASE_KEY,JSON.stringify(local)); }
+  return ch;
+}
+function attReleaseRecipients(){ return MASTER_USERS.filter(u=>u[12]==='active' && u[20]!=='1' && ATTENDANCE[u[0]]); }
+async function pushAttRelease(){
+  const cfg=loadMs365Config(); const map=getAttRelease(); const at=new Date().toISOString();
+  if(!isMs365Configured(cfg)){ appendSyncLog('pushAttRelease: ยังไม่ได้ตั้งค่า MS365 — บันทึกเฉพาะเครื่องนี้',false); return false; }
+  try{ await graphUpsertTableRow(FORM_WEIGHTS_TABLE,0,'__attrelease__',['__attrelease__',JSON.stringify(map),at]); appendSyncLog('Push การเปิดให้พนักงานดูสถิติเวลาทำงานเข้า Excel',true); return true; }
+  catch(e){ appendSyncLog('Push การเปิดให้ดูสถิติเวลาทำงานเข้า Excel ไม่สำเร็จ: '+(e&&e.message||e),false); return false; }
+}
+function renderAttRelease(){
+  const el=document.getElementById('attReleaseStatus'); if(!el) return;
+  const adm=(typeof isAdminOrSysadmin==='function')&&isAdminOrSysadmin(); const cy=String(getCurrentEvalCycleYear()); const r=getAttRelease()[cy];
+  el.innerHTML = (r&&r.on) ? `<span class="bd b-g">● เปิดให้ดูแล้ว</span> รอบ ${escH(cy)} · ${r.at?new Date(r.at).toLocaleString('th-TH'):''}${r.by?' โดย '+escH(r.by):''}${r.n!=null?' · แจ้งแล้ว '+Number(r.n)+' คน':''}`
+    : `<span class="bd b-y">○ ยังไม่เปิด</span> รอบ ${escH(cy)} — พนักงานยังไม่เห็นสถิติเวลาทำงานของตนเอง · ผู้มีข้อมูลเวลาแล้ว ${attReleaseRecipients().length} คน`;
+  ['attReleaseBtn','attReleaseOffBtn'].forEach(id=>{ const b=document.getElementById(id); if(b) b.disabled=!adm; });
+}
+async function releaseAttStats(){
+  if(!isAdminOrSysadmin()){ smlToast('เฉพาะ Admin/HR เปิดให้พนักงานดูสถิติได้','warn'); return; }
+  const cy=String(getCurrentEvalCycleYear()); const to=attReleaseRecipients();
+  if(!to.length){ smlToast('ยังไม่มีข้อมูลเวลาทำงานของใครเลย — นำเข้าข้อมูลก่อน','warn'); return; }
+  const p=getAttPeriod(); const warn=[];
+  if(!p.from||!p.to) warn.push('ยังไม่ได้ระบุช่วงวันที่ของข้อมูล');
+  if(p.incomplete) warn.push('ติ๊ก "ข้อมูลช่วงวันลายังไม่ครบ" อยู่');
+  const already=isAttReleased(cy);
+  if(!confirm((already?'เปิดไว้แล้ว — ต้องการแจ้งเตือนซ้ำ?\n\n':'')+`เปิดให้พนักงาน ${to.length} คน (ที่มีข้อมูลเวลาแล้ว) ดูสถิติเวลาทำงานและคะแนน Z ของตนเอง รอบ ${cy}\nและส่งแจ้งเตือนทางอีเมล/LINE\n`+(warn.length?'\n⚠️ '+warn.join(' · ')+'\n':'')+'\nยืนยัน?')) return;
+  const me=CURRENT_SESSION_USER; const map=getAttRelease(); const at=new Date().toISOString();
+  map[cy]={on:true,at,by:(me&&me[1])||'',n:to.length}; localStorage.setItem(ATT_RELEASE_KEY,JSON.stringify(map));
+  appendAuditLog('setting','เปิดให้พนักงานดูสถิติเวลาทำงาน','รอบ '+cy,'ผู้รับ '+to.length+' คน');
+  renderAttRelease();
+  const pushed=await pushAttRelease();
+  const cfg=loadMs365Config(); const link=cfg.appUrl?`\n\nเข้าระบบ: ${cfg.appUrl}`:'';
+  const msg=`HR เปิดให้ตรวจสอบสถิติเวลาทำงาน/วันลาของคุณ (รอบ ${cy}) แล้ว\nดูได้ที่เมนู "8. ผลประเมิน" — หากพบว่าข้อมูลไม่ถูกต้อง กรุณาแจ้ง HR ก่อนเข้าสู่ขั้นตอนประเมิน`+link;
+  const em=await sendEmailToList(to.filter(u=>u[15]),'SML PMS: ตรวจสอบสถิติเวลาทำงานของคุณ',msg);
+  const ln=await sendLineReminder(to,msg);
+  const parts=[]; parts.push(em.configured?`อีเมล ${em.sentCount}/${to.filter(u=>u[15]).length}`:'อีเมล: ยังไม่ตั้ง Proxy (ไม่ได้ส่ง)'); parts.push(ln.sent?`LINE ${ln.sent} คน`:('LINE: '+(ln.reason||'ไม่ได้ส่ง')));
+  smlToast('เปิดให้ดูแล้ว · '+parts.join(' · ')+(pushed?'':' · ⚠️ ยังไม่ขึ้น Excel (เฉพาะเครื่องนี้)'),pushed?'ok':'warn');
+}
+async function withdrawAttStats(){
+  if(!isAdminOrSysadmin()){ smlToast('เฉพาะ Admin/HR','warn'); return; }
+  const cy=String(getCurrentEvalCycleYear()); if(!isAttReleased(cy)){ smlToast('ยังไม่ได้เปิดให้ดูอยู่แล้ว','info'); return; }
+  if(!confirm('ปิดการแสดงสถิติเวลาทำงานของพนักงานรอบ '+cy+'? (ไม่ได้แจ้งพนักงาน)')) return;
+  const me=CURRENT_SESSION_USER; const map=getAttRelease(); map[cy]={...(map[cy]||{}),on:false,at:new Date().toISOString(),by:(me&&me[1])||''};
+  localStorage.setItem(ATT_RELEASE_KEY,JSON.stringify(map)); appendAuditLog('setting','ปิดการแสดงสถิติเวลาทำงานให้พนักงาน','รอบ '+cy,'');
+  renderAttRelease(); const ok=await pushAttRelease(); smlToast('ปิดการแสดงแล้ว'+(ok?'':' (เฉพาะเครื่องนี้)'),ok?'ok':'warn');
+}
+/* การ์ดฝั่งพนักงาน (เมนู 8) — เห็นเฉพาะข้อมูลตนเอง และเฉพาะเมื่อ Admin เปิดให้ดูแล้ว */
+function renderMyAttStats(){
+  const card=document.getElementById('myAttStatsCard'); if(!card) return;
+  const me=CURRENT_SESSION_USER; const cy=String(getCurrentEvalCycleYear());
+  if(!me||!isAttReleased(cy)||!ATTENDANCE[me[0]]){ card.style.display='none'; return; }
+  const b=attendanceBreakdown(me[0]); const lv=getAssignedEvalLevel(me);
+  let zTxt='<span style="color:#7b8796">ยังไม่ได้กำหนดระดับแบบฟอร์ม — ติดต่อ HR</span>';
+  if(lv){ try{ const z=computeZScore(lv,me[0]); const zs=computeEvalXWithKpi(lv,me[0],cy,0,0,z.score).Z; const w=getScoreWeightsFor(lv,cy); zTxt=`<b style="font-size:18px">${zs.toFixed(2)}</b> <span style="color:#7b8796">/ ${(w.zpct||0)} คะแนน</span>`; }catch(e){} }
+  const row=(k,v)=>`<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #eef2f6"><span style="color:#516070">${k}</span><b>${v}</b></div>`;
+  document.getElementById('myAttStatsSub').textContent=attPeriodLabel().replace(/<[^>]+>/g,'');
+  document.getElementById('myAttStatsBody').innerHTML=
+    row('มาสาย / กลับก่อน (ครั้ง)',`${b.late} / ${b.early}`)+row('เทียบเป็นวันลา (÷8 ปัดลง)',b.lateDays+' วัน')+row('ขาดงาน',b.absent+' วัน')
+    +row('ลากิจ',escH(b.personalDHM))+row('ลาป่วย',escH(b.sickDHM))+row('ป่วย+กิจที่นับคะแนน',b.leaveCounted+' วัน')
+    +row('วันลารวมที่ใช้คิดคะแนน',b.zDays+' วัน')+row('คะแนนเวลาทำงาน (Z)',zTxt)
+    +'<div style="font-size:11px;color:var(--text3);margin-top:8px">เป็นข้อมูลเบื้องต้นเพื่อให้ตรวจสอบ ไม่ใช่ผลประเมินสุดท้าย · หากไม่ถูกต้องแจ้ง HR</div>';
+  card.style.display='';
 }
 const SYSTEM_OPEN_KEY='smlPmsSystemOpen';
 /* #312: ตั้งเวลาปิด/เปิดล่วงหน้าได้ (closeAt/openAt เป็น ISO) — ปิดอยู่เมื่อ: ปิดด้วยมือ (open=false) ยกเว้นถึงเวลา openAt แล้วเปิดเอง,
@@ -15008,6 +15097,10 @@ async function ms365SyncFormWeights(silent=false){
     applyEvalEligibilityRows(rows);
     try{ if(applyFlagRows(rows) && typeof renderWorkflowPages==='function') renderWorkflowPages(); }catch(e){}
     applyPermSettingRows(rows);
+    rows.forEach(r=>{
+      if(String(r[0]??'').trim()!=='__attrelease__') return;
+      try{ if(mergeAttReleaseRemote(JSON.parse(r[1]))){ renderAttRelease(); renderMyAttStats(); } }catch(e){}
+    });
     rows.forEach(r=>{
       if(String(r[0]??'').trim()!=='__attperiod__') return;
       try{ const remote=JSON.parse(r[1]); const local=getAttPeriod();
