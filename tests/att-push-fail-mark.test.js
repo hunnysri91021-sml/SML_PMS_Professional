@@ -1,0 +1,24 @@
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch();const pg=await b.newPage();
+await pg.goto('file://'+process.cwd()+'/SML_PMS_v14.html');await pg.waitForTimeout(600);
+const r=await pg.evaluate(async()=>{
+  localStorage.removeItem('smlPmsAttPushFail');
+  const codes=MASTER_USERS.slice(0,2).map(u=>u[0]);
+  Object.keys(ATTENDANCE).forEach(k=>delete ATTENDANCE[k]);
+  codes.forEach(c=>{ATTENDANCE[c]={absentDay:0,lateCount:1,earlyCount:0,lateMin:5,personalDay:1,personalHr:0,personalMin:0,sickDay:0,sickHr:0,sickMin:0,medCert:''};});
+  window.isMs365Configured=()=>true; window.updateMs365Status=()=>{}; window.markSystemUpdated=()=>{};
+  window.graphUpsertTableRow=async()=>({});
+  let failFor=codes[0];
+  window.graphUpsertTableRowPartial=async(t,k,code)=>{ if(code===failFor) throw new Error('403 forbidden'); return {}; };
+  await pushAttendanceCodesToExcel(codes,'Push');
+  const marks=document.querySelectorAll('.att-fail-mark').length;
+  const banner=!!document.querySelector('.att-fail-banner');
+  const title=document.querySelector('.att-fail-mark')?.title||'';
+  failFor=null;
+  await retryAttendancePush();
+  const after=document.querySelectorAll('.att-fail-mark').length;
+  const bannerAfter=!!document.querySelector('.att-fail-banner');
+  return {marks,banner,title,after,bannerAfter,store:localStorage.getItem('smlPmsAttPushFail')};
+});
+const ok=r.marks===1&&r.banner&&r.title.includes('403')&&r.after===0&&!r.bannerAfter&&r.store==='{}';
+console.log(ok?'PASS':'FAIL',JSON.stringify(r));await b.close();process.exit(ok?0:1)})();

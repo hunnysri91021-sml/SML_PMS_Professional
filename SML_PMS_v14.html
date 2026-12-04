@@ -786,6 +786,7 @@ input[type="checkbox"]{accent-color:#0b63ce}
 </style>
 
 <style>
+.att-fail-mark{cursor:pointer;font-size:14px}.att-fail-row td{background:#fff5f5}.att-fail-banner{margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .att-total-row td{background:#eef4fb;font-weight:800;border-top:2px solid #b9cbe0;color:#0f2742}
 .net-busy{position:fixed;left:50%;bottom:18px;transform:translate(-50%,20px);z-index:100000;max-width:calc(100vw - 28px);
   display:flex;align-items:center;gap:9px;padding:10px 16px;border-radius:999px;font-size:13px;font-weight:700;
@@ -11618,11 +11619,29 @@ function buildAttendanceDetailRow(code, a){
   return [code, emp ? emp[1] : (a.name||code),
     ...[a.personalDay,a.personalHr,a.personalMin,a.sickDay,a.sickHr,a.sickMin,a.lateMin].map(v=>Number(v)>0?Number(v):'')];
 }
+/* #353: เครื่องหมาย ⚠️ ข้างชื่อคนที่ข้อมูลเวลาขึ้น Excel ไม่สำเร็จ — เก็บใน localStorage ({รหัส:{reason,at}}) จนกว่าจะส่งสำเร็จ */
+const ATT_PUSH_FAIL_KEY='smlPmsAttPushFail';
+function attPushFailLoad(){ try{ return JSON.parse(localStorage.getItem(ATT_PUSH_FAIL_KEY)||'{}')||{}; }catch(e){ return {}; } }
+function attPushFailSave(m){ try{ localStorage.setItem(ATT_PUSH_FAIL_KEY, JSON.stringify(m)); }catch(e){} }
+function attPushMark(code, err, where){
+  const m=attPushFailLoad(); m[code]={reason:(where?where+': ':'')+String(err?.message||err||'ไม่ทราบสาเหตุ').slice(0,200), at:new Date().toISOString()};
+  attPushFailSave(m); if(typeof renderAttendanceList==='function') renderAttendanceList();
+}
+function attPushClear(code){
+  const m=attPushFailLoad(); if(!m[code]) return; delete m[code]; attPushFailSave(m);
+  if(typeof renderAttendanceList==='function') renderAttendanceList();
+}
+function retryAttendancePush(code){
+  if(code) return pushAttendanceCodesToExcel([code],'ลองส่งใหม่');
+  const codes=Object.keys(attPushFailLoad()).filter(c=>ATTENDANCE[c]);
+  if(!codes.length){ smlToast('ไม่มีรายการที่ส่งไม่สำเร็จ','ok'); return; }
+  return pushAttendanceCodesToExcel(codes,'ลองส่งใหม่');
+}
 function pushAttendanceDetailToExcel(code){
   const a = ATTENDANCE[code]; if(!a) return Promise.resolve();
   return graphUpsertTableRow('AttendanceDetail', 0, code, buildAttendanceDetailRow(code, a))
     .then(()=>{ appendSyncLog(`Push รายละเอียดวัน/ชม./นาที (${code}) เข้า AttendanceDetail`, true); })
-    .catch(err=>{ appendSyncLog(`Push AttendanceDetail (${code}) ไม่สำเร็จ (ไม่มีตาราง AttendanceDetail ใน Excel?): `+(err?.message||err), false); });
+    .catch(err=>{ appendSyncLog(`Push AttendanceDetail (${code}) ไม่สำเร็จ (ไม่มีตาราง AttendanceDetail ใน Excel?): `+(err?.message||err), false); attPushMark(code, err, 'AttendanceDetail'); });
 }
 /* #284: ตัวช่วยอ่านตัวเลขจากเซลล์ Excel (รองรับข้อความ ทศนิยมจุด/จุลภาค) และตำแหน่งคอลัมน์ดิบ */
 function excelNum(v){
@@ -11639,8 +11658,8 @@ function pushAttendanceRowToExcel(code){
   if(!isMs365Configured(cfg)){ appendSyncLog(`pushAttendanceRowToExcel (${code}): ยังไม่ได้ตั้งค่า MS365`, false); return; }
   const a = ATTENDANCE[code]; if(!a) return;
   graphUpsertTableRowPartial('Attendance', 0, code, buildAttendanceExcelRow(code, a), ATTENDANCE_EXCEL_PROTECTED_COLS)
-    .then(()=>{ appendSyncLog(`Push ข้อมูลเวลา (${code}) เข้า Excel (ไม่แตะคอลัมน์สูตร)`, true); updateMs365Status('ok','Connected'); pushAttendanceDetailToExcel(code); })
-    .catch(err=>{ appendSyncLog(`Push ข้อมูลเวลา (${code}) ไม่สำเร็จ: `+(err?.message||err), false); updateMs365Status('warn','Sync error'); });
+    .then(()=>{ appendSyncLog(`Push ข้อมูลเวลา (${code}) เข้า Excel (ไม่แตะคอลัมน์สูตร)`, true); updateMs365Status('ok','Connected'); attPushClear(code); pushAttendanceDetailToExcel(code); })
+    .catch(err=>{ appendSyncLog(`Push ข้อมูลเวลา (${code}) ไม่สำเร็จ: `+(err?.message||err), false); updateMs365Status('warn','Sync error'); attPushMark(code, err, 'Attendance'); });
 }
 async function ms365PushAttendance(){
   const codes = Object.keys(ATTENDANCE);
@@ -11660,8 +11679,8 @@ async function pushAttendanceCodesToExcel(codes, label){
   for(const code of codes){
     if(!ATTENDANCE[code]) continue;
     const row = buildAttendanceExcelRow(code, ATTENDANCE[code]);
-    try{ await graphUpsertTableRowPartial('Attendance', 0, code, row, ATTENDANCE_EXCEL_PROTECTED_COLS); ok++; await pushAttendanceDetailToExcel(code); }
-    catch(e){ fail++; appendSyncLog(`${label} ข้อมูลเวลา (${code}) ไม่สำเร็จ: `+(e?.message||e), false); }
+    try{ await graphUpsertTableRowPartial('Attendance', 0, code, row, ATTENDANCE_EXCEL_PROTECTED_COLS); ok++; attPushClear(code); await pushAttendanceDetailToExcel(code); }
+    catch(e){ fail++; appendSyncLog(`${label} ข้อมูลเวลา (${code}) ไม่สำเร็จ: `+(e?.message||e), false); attPushMark(code, e, 'Attendance'); }
   }
   updateMs365Status(fail?'warn':'ok', fail?'บาง Push ไม่สำเร็จ':'Connected');
   smlToast(`${label} ข้อมูลเวลาเข้า Excel สำเร็จ ${ok} คน` + (fail?` · ล้มเหลว ${fail} คน (ดู Sync Log)`:'') + ' (ไม่แตะคอลัมน์วันลารวม/Z Score ที่เป็นสูตร)', fail?'warn':'ok');
@@ -17646,6 +17665,11 @@ function renderAttendanceList(){
   const cnt=document.getElementById('attCount'); if(cnt) cnt.textContent = q ? (codes.length+'/'+allCodes.length+' คน') : (allCodes.length+' คน');
   const clr=document.getElementById('attSearchClear'); if(clr) clr.style.display = q ? '' : 'none';
   const inf=document.getElementById('attSearchInfo'); if(inf) inf.textContent = q ? ('พบ '+codes.length+' จาก '+allCodes.length+' คน') : '';
+  const failMap=attPushFailLoad();
+  const failCodes=Object.keys(failMap).filter(c=>ATTENDANCE[c]);
+  let fb=document.getElementById('attFailBanner');
+  if(!fb){ fb=document.createElement('div'); fb.id='attFailBanner'; const tb=el.closest('table'); if(tb&&tb.parentNode) tb.parentNode.insertBefore(fb,tb); }
+  fb.innerHTML = failCodes.length ? `<div class="al al-w att-fail-banner">⚠️ ข้อมูลเวลาของ <b>${failCodes.length} คน</b> ส่งขึ้น Excel ไม่สำเร็จ (มีเครื่องหมาย ⚠️ ข้างรหัส): ${failCodes.slice(0,8).map(escH).join(', ')}${failCodes.length>8?' …':''} <button class="btn btn-sm" onclick="retryAttendancePush()">🔁 ลองส่งใหม่ทั้งหมด</button></div>` : '';
   el.innerHTML = codes.length ? codes.map(code=>{
     const a=ATTENDANCE[code];
     const emp=MASTER_USERS.find(u=>u[0]===code);
@@ -17670,7 +17694,9 @@ function renderAttendanceList(){
         <td>${zDays.toFixed(2)}</td>
         <td><button class="btn btn-sm btn-p" onclick="saveAttendanceRowInline('${escJs(code)}')">💾</button> <button class="btn btn-sm" onclick="cancelEditAttendanceRow()">✖️</button></td></tr>`;
     }
-    return `<tr><td><b>${escH(code)}</b></td><td>${escH(name)}</td><td>${Number(a.absentDay)>0?a.absentDay:'-'}</td>
+    const pf=failMap[code];
+    const failMark = pf ? ` <span class="att-fail-mark" title="ส่งขึ้น Excel ไม่สำเร็จ: ${escH(pf.reason)} — คลิกเพื่อลองส่งใหม่" onclick="retryAttendancePush('${escJs(code)}')">⚠️</span>` : '';
+    return `<tr${pf?' class="att-fail-row"':''}><td><b>${escH(code)}</b>${failMark}</td><td>${escH(name)}</td><td>${Number(a.absentDay)>0?a.absentDay:'-'}</td>
       <td title="สาย ${a.lateCount||0} + กลับก่อน ${a.earlyCount||0} ครั้ง">${(a.lateCount||0)+(a.earlyCount||0)||'-'}</td><td>${Number(a.lateMin)>0?a.lateMin:'-'}</td>
       ${d3(a.personalDay,a.personalHr,a.personalMin)}${d3(a.sickDay,a.sickHr,a.sickMin)}${d3(dTot[0],dTot[1],dTot[2])}
       <td title="ค่าที่บันทึก: ${escH(a.medCert||'')}">${escH(medCertFmt(a.medCert))||'-'}</td>

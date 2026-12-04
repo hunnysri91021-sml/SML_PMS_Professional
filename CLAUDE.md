@@ -9053,6 +9053,8 @@ touches employee/attendance/evaluation data.
 
 341. **ปุ่ม "💬 ทดสอบส่งเข้ากลุ่ม LINE Admin" (หน้า MS365, Admin/HR) — `testLineGroup()` เรียก `notifyAdminGroupLine` แล้ว toast ผลจริง 3 กรณี (ส่งแล้ว / ยังไม่ตั้ง `LINE_GROUP_ID` / ล้มเหลวพร้อมสาเหตุ).** ใช้ตรวจการตั้งค่า #340 โดยไม่ต้องรอพนักงานส่งแบบประเมิน. หมายเหตุ: error `Only user id is acceptable` จาก multicast รายคน = ช่อง LINE User ID ของพนักงานมีค่าที่ไม่ใช่ `U…` (เช่น Group ID ที่ขึ้นต้น `C`) — แก้ที่ข้อมูลพนักงาน. ทดสอบ: `tests/line-group-client.test.js`.
 
+353. **เครื่องหมาย ⚠️ ข้างรหัสคนที่ข้อมูลเวลาขึ้น Excel ไม่สำเร็จ (หน้า Import ข้อมูลเวลา).** push ล้มเหลวเดิมมีแค่ Sync Log/toast ที่ผ่านไป ผู้ใช้ไม่รู้ว่า "ใคร" ค้าง. ตอนนี้ `attPushMark(code,err,where)` บันทึกลง `smlPmsAttPushFail` ({รหัส:{reason,at}}, localStorage) เมื่อ Attendance หรือ AttendanceDetail push ล้มเหลว (`pushAttendanceRowToExcel`/`pushAttendanceCodesToExcel`/`pushAttendanceDetailToExcel`) และ `attPushClear` เมื่อส่งสำเร็จ; `renderAttendanceList` ใส่ ⚠️ (tooltip = สาเหตุจริง, คลิก = `retryAttendancePush(code)`), ไฮไลต์แถว และแสดงแถบสรุป "N คนส่งไม่สำเร็จ" + ปุ่ม "ลองส่งใหม่ทั้งหมด". ไม่ตั้ง MS365 = ไม่ถือว่าล้มเหลว (ไม่ทำเครื่องหมาย). เครื่องหมายเป็นต่อเครื่อง (ไม่ sync). ทดสอบ: `tests/att-push-fail-mark.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:
