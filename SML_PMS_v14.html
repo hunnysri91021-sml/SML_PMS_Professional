@@ -2648,6 +2648,32 @@ img,svg,canvas{max-width:100%}
       <div class="card-h"><div><h3>📣 แจ้งพนักงานดูสถิติเวลาทำงาน/คะแนนวันลาของตนเอง</h3><small style="color:#7b8796">พนักงานจะเห็นสถิติของตนเองได้ก็ต่อเมื่อ Admin/HR กดเปิดให้ดูเท่านั้น (ต่อรอบประเมิน) — ใช้ให้พนักงานตรวจความถูกต้องก่อนเข้าสู่ขั้นประเมิน</small></div></div>
       <div class="card-b">
         <div id="attReleaseStatus" style="font-size:13px;margin-bottom:10px"></div>
+        <div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#f8fafc">
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+            <label style="font-size:13px;font-weight:700;color:#475569">เปิดให้:</label>
+            <select id="attRelMode" onchange="renderAttRelScopeUi()" style="padding:7px 11px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px">
+              <option value="all">พนักงานทุกคน (ที่มีข้อมูลเวลา)</option>
+              <option value="select">เฉพาะบางหน่วยงาน / บางคน</option>
+            </select>
+          </div>
+          <div id="attRelSelectBox" style="display:none;margin-top:10px">
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:6px">
+              <label style="font-size:13px;color:#475569;font-weight:700">หน่วยงาน:</label>
+              <select id="attRelField" onchange="renderAttRelScopeUi()" style="padding:7px 11px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px">
+                <option value="department">ฝ่าย (Department)</option><option value="division">ส่วน (Division)</option><option value="section">แผนก (Section)</option><option value="group">กลุ่ม (Group)</option>
+              </select>
+              <span style="font-size:11px;color:var(--text3)">ติ๊กได้หลายหน่วย — ตัวเลขคือจำนวนคนที่มีข้อมูลเวลา</span>
+            </div>
+            <div id="attRelVals" style="display:flex;flex-wrap:wrap;gap:6px 14px;max-height:150px;overflow:auto;margin-bottom:10px"></div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+              <label style="font-size:13px;color:#475569;font-weight:700">รายบุคคล:</label>
+              <input id="attRelEmp" list="empCodeList" placeholder="พิมพ์/เลือกรหัสพนักงาน" autocomplete="off" style="padding:7px 11px;border:1px solid #cbd5e1;border-radius:7px;font-size:13px;width:230px">
+              <button class="btn" type="button" onclick="addAttRelEmp()">+ เพิ่ม</button>
+            </div>
+            <div id="attRelEmps" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
+          </div>
+          <div id="attRelPreview" style="font-size:12px;color:#475569;margin-top:8px"></div>
+        </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px">
           <button class="btn btn-p" id="attReleaseBtn" onclick="releaseAttStats()">📣 เปิดให้พนักงานดู + แจ้งเตือน (อีเมล/LINE)</button>
           <button class="btn" id="attReleaseOffBtn" onclick="withdrawAttStats()">🔒 ปิดการแสดงผล</button>
@@ -10631,7 +10657,7 @@ function renderMyAttReportBox(){
 }
 async function submitAttReport(){
   const me=CURRENT_SESSION_USER; const cy=String(getCurrentEvalCycleYear());
-  if(!me||!isAttReleased(cy)||!ATTENDANCE[me[0]]){ smlToast('ยังไม่เปิดให้ดูสถิติ หรือไม่มีข้อมูลเวลาของคุณ','warn'); return; }
+  if(!me||!isAttReleased(cy,me[0])||!ATTENDANCE[me[0]]){ smlToast('ยังไม่เปิดให้ดูสถิติ หรือไม่มีข้อมูลเวลาของคุณ','warn'); return; }
   if(typeof isCycleLocked==='function'&&isCycleLocked(cy)){ smlToast('รอบนี้ปิดแล้ว — ติดต่อ HR โดยตรง','warn'); return; }
   const prev=getAttReport(me[0],cy); if(prev&&prev.status==='open'){ smlToast('คุณแจ้งไปแล้ว รอ HR ตอบกลับ','info'); return; }
   const items=[...document.querySelectorAll('.attrep-chk:checked')].map(e=>e.value);
@@ -10748,14 +10774,60 @@ async function saveAttPeriod(){
    store: {รอบ:{on,at,by,n}} ใหม่กว่าชนะต่อรอบ. ก่อนเปิด พนักงานไม่เห็นสถิติ/คะแนน Z เลย (ไม่เดา, #14) */
 const ATT_RELEASE_KEY='smlPmsAttRelease';
 function getAttRelease(){ try{ const o=JSON.parse(localStorage.getItem(ATT_RELEASE_KEY)||'{}'); return (o&&typeof o==='object')?o:{}; }catch(e){ return {}; } }
-function isAttReleased(cycle){ const c=String(cycle||getCurrentEvalCycleYear()); const r=getAttRelease()[c]; return !!(r&&r.on); }
+const ATT_REL_FIELD_TH={department:'ฝ่าย',division:'ส่วน',section:'แผนก',group:'กลุ่ม'};
+/* ขอบเขตการเปิด: r.mode==='select' → เห็นเฉพาะคนที่อยู่ในหน่วย (r.units=[{f,v}]) หรือรหัสใน r.emps; ไม่ใช่ select = ทุกคน */
+function attScopeAllows(r,u){
+  if(!r||!r.on||!u) return false; if(r.mode!=='select') return true;
+  if((r.emps||[]).includes(u[0])) return true;
+  return (r.units||[]).some(x=>{ const i=BELL_CURVE_GROUP_FIELDS[x.f]; return i!=null && String(u[i]||'').trim()===x.v; });
+}
+function isAttReleased(cycle,code){
+  const c=String(cycle||getCurrentEvalCycleYear()); const r=getAttRelease()[c]; if(!(r&&r.on)) return false;
+  if(code==null) return true;
+  const u=MASTER_USERS.find(x=>x[0]===code); return attScopeAllows(r,u);
+}
+function attScopeText(r){
+  if(!r||r.mode!=='select') return 'ทุกคน';
+  const parts=[]; (r.units||[]).forEach(x=>parts.push((ATT_REL_FIELD_TH[x.f]||x.f)+x.v)); if((r.emps||[]).length) parts.push('รายบุคคล '+r.emps.length+' คน');
+  return parts.join(', ')||'(ยังไม่เลือก)';
+}
 function mergeAttReleaseRemote(remote){
   if(!remote||typeof remote!=='object') return false; const local=getAttRelease(); let ch=false;
   Object.keys(remote).forEach(k=>{ const r=remote[k]; if(r&&typeof r==='object'&&(!local[k]||!local[k].at||(r.at&&r.at>local[k].at))){ local[k]=r; ch=true; } });
   if(ch){ localStorage.setItem(ATT_RELEASE_KEY,JSON.stringify(local)); }
   return ch;
 }
-function attReleaseRecipients(){ return MASTER_USERS.filter(u=>u[12]==='active' && u[20]!=='1' && ATTENDANCE[u[0]]); }
+function attReleaseRecipients(scope){
+  const base=MASTER_USERS.filter(u=>u[12]==='active' && u[20]!=='1' && ATTENDANCE[u[0]]);
+  return scope ? base.filter(u=>attScopeAllows({on:true,...scope},u)) : base;
+}
+let _attRelEmps=[];
+function readAttRelScope(){
+  const mode=(document.getElementById('attRelMode')||{}).value||'all'; if(mode!=='select') return {mode:'all'};
+  const f=document.getElementById('attRelField').value;
+  const units=[...document.querySelectorAll('#attRelVals input:checked')].map(i=>({f,v:i.value}));
+  return {mode:'select',units,emps:[..._attRelEmps]};
+}
+function renderAttRelScopeUi(){
+  const modeEl=document.getElementById('attRelMode'); if(!modeEl) return;
+  const sel=modeEl.value==='select'; document.getElementById('attRelSelectBox').style.display=sel?'':'none';
+  if(sel){
+    const f=document.getElementById('attRelField').value, idx=BELL_CURVE_GROUP_FIELDS[f];
+    const keep=new Set([...document.querySelectorAll('#attRelVals input:checked')].map(i=>f+'|'+i.value));
+    const cnt={}; attReleaseRecipients().forEach(u=>{ const v=String(u[idx]||'').trim(); if(v) cnt[v]=(cnt[v]||0)+1; });
+    document.getElementById('attRelVals').innerHTML=Object.keys(cnt).sort().map(v=>`<label style="font-size:13px;white-space:nowrap"><input type="checkbox" value="${escH(v)}" ${keep.has(f+'|'+v)?'checked':''} onchange="renderAttRelScopeUi()"> ${escH(v)} (${cnt[v]})</label>`).join('')||'<span style="font-size:12px;color:#94a3b8">ไม่มีข้อมูลหน่วยงาน</span>';
+    document.getElementById('attRelEmps').innerHTML=_attRelEmps.map(c=>{ const u=MASTER_USERS.find(x=>x[0]===c); return `<span class="bd b-b" style="cursor:pointer" title="กดเพื่อเอาออก" onclick="removeAttRelEmp('${escJs(c)}')">${escH(c)}${u?' '+escH(u[1]):''} ✕</span>`; }).join('');
+  }
+  const sc=readAttRelScope(); const n=attReleaseRecipients(sc.mode==='select'?sc:null).length;
+  document.getElementById('attRelPreview').innerHTML='จะเปิดให้ <b>'+n+'</b> คน'+(sc.mode==='select'?' ('+escH(attScopeText(sc))+')':' (ทุกคนที่มีข้อมูลเวลา)')+(sc.mode==='select'&&!sc.units.length&&!sc.emps.length?' — <span style="color:#b45309">ยังไม่ได้เลือกหน่วยงาน/บุคคล</span>':'');
+}
+function addAttRelEmp(){
+  const el=document.getElementById('attRelEmp'); const code=(el.value||'').split(/\s|—/)[0].trim(); if(!code) return;
+  const u=MASTER_USERS.find(x=>x[0]===code); if(!u){ smlToast('ไม่พบรหัสพนักงาน '+code,'warn'); return; }
+  if(!ATTENDANCE[code]){ smlToast(u[1]+' ยังไม่มีข้อมูลเวลาทำงาน (จะไม่เห็นสถิติจนกว่าจะมีข้อมูล)','warn'); }
+  if(!_attRelEmps.includes(code)) _attRelEmps.push(code); el.value=''; renderAttRelScopeUi();
+}
+function removeAttRelEmp(c){ _attRelEmps=_attRelEmps.filter(x=>x!==c); renderAttRelScopeUi(); }
 async function pushAttRelease(){
   const cfg=loadMs365Config(); const map=getAttRelease(); const at=new Date().toISOString();
   if(!isMs365Configured(cfg)){ appendSyncLog('pushAttRelease: ยังไม่ได้ตั้งค่า MS365 — บันทึกเฉพาะเครื่องนี้',false); return false; }
@@ -10765,22 +10837,34 @@ async function pushAttRelease(){
 function renderAttRelease(){
   const el=document.getElementById('attReleaseStatus'); if(!el) return;
   const adm=(typeof isAdminOrSysadmin==='function')&&isAdminOrSysadmin(); const cy=String(getCurrentEvalCycleYear()); const r=getAttRelease()[cy];
-  el.innerHTML = (r&&r.on) ? `<span class="bd b-g">● เปิดให้ดูแล้ว</span> รอบ ${escH(cy)} · ${r.at?new Date(r.at).toLocaleString('th-TH'):''}${r.by?' โดย '+escH(r.by):''}${r.n!=null?' · แจ้งแล้ว '+Number(r.n)+' คน':''}`
+  el.innerHTML = (r&&r.on) ? `<span class="bd b-g">● เปิดให้ดูแล้ว</span> รอบ ${escH(cy)} · ${r.at?new Date(r.at).toLocaleString('th-TH'):''}${r.by?' โดย '+escH(r.by):''}${' · เปิดให้: '+escH(attScopeText(r))}${r.n!=null?' · แจ้งล่าสุด '+Number(r.n)+' คน':''}`
     : `<span class="bd b-y">○ ยังไม่เปิด</span> รอบ ${escH(cy)} — พนักงานยังไม่เห็นสถิติเวลาทำงานของตนเอง · ผู้มีข้อมูลเวลาแล้ว ${attReleaseRecipients().length} คน`;
   ['attReleaseBtn','attReleaseOffBtn'].forEach(id=>{ const b=document.getElementById(id); if(b) b.disabled=!adm; });
+  renderAttRelScopeUi();
 }
 async function releaseAttStats(){
   if(!isAdminOrSysadmin()){ smlToast('เฉพาะ Admin/HR เปิดให้พนักงานดูสถิติได้','warn'); return; }
-  const cy=String(getCurrentEvalCycleYear()); const to=attReleaseRecipients();
-  if(!to.length){ smlToast('ยังไม่มีข้อมูลเวลาทำงานของใครเลย — นำเข้าข้อมูลก่อน','warn'); return; }
+  const cy=String(getCurrentEvalCycleYear()); const sc=readAttRelScope();
+  if(sc.mode==='select'&&!sc.units.length&&!sc.emps.length){ smlToast('เลือกหน่วยงานหรือบุคคลที่จะเปิดให้ดูก่อน','warn'); return; }
+  const to=attReleaseRecipients(sc.mode==='select'?sc:null);
+  if(!to.length){ smlToast(sc.mode==='select'?'ไม่มีผู้มีข้อมูลเวลาทำงานในหน่วยงาน/บุคคลที่เลือก':'ยังไม่มีข้อมูลเวลาทำงานของใครเลย — นำเข้าข้อมูลก่อน','warn'); return; }
   const p=getAttPeriod(); const warn=[];
   if(!p.from||!p.to) warn.push('ยังไม่ได้ระบุช่วงวันที่ของข้อมูล');
   if(p.incomplete) warn.push('ติ๊ก "ข้อมูลช่วงวันลายังไม่ครบ" อยู่');
   const already=isAttReleased(cy);
-  if(!confirm((already?'เปิดไว้แล้ว — ต้องการแจ้งเตือนซ้ำ?\n\n':'')+`เปิดให้พนักงาน ${to.length} คน (ที่มีข้อมูลเวลาแล้ว) ดูสถิติเวลาทำงานและคะแนน Z ของตนเอง รอบ ${cy}\nและส่งแจ้งเตือนทางอีเมล/LINE\n`+(warn.length?'\n⚠️ '+warn.join(' · ')+'\n':'')+'\nยืนยัน?')) return;
+  if(!confirm((already?'เปิดไว้แล้ว — ต้องการแจ้งเตือนซ้ำ?\n\n':'')+`เปิดให้พนักงาน ${to.length} คน (${sc.mode==='select'?attScopeText(sc):'ทุกคน'} · ที่มีข้อมูลเวลาแล้ว) ดูสถิติเวลาทำงานและคะแนน Z ของตนเอง รอบ ${cy}\nและส่งแจ้งเตือนทางอีเมล/LINE\n`+(warn.length?'\n⚠️ '+warn.join(' · ')+'\n':'')+'\nยืนยัน?')) return;
   const me=CURRENT_SESSION_USER; const map=getAttRelease(); const at=new Date().toISOString();
-  map[cy]={on:true,at,by:(me&&me[1])||'',n:to.length}; localStorage.setItem(ATT_RELEASE_KEY,JSON.stringify(map));
-  appendAuditLog('setting','เปิดให้พนักงานดูสถิติเวลาทำงาน','รอบ '+cy,'ผู้รับ '+to.length+' คน');
+  const prev=map[cy]; let rec={on:true,at,by:(me&&me[1])||'',n:to.length,mode:'all'};
+  if(sc.mode==='select'){
+    if(prev&&prev.on&&prev.mode!=='select'){ /* เปิดให้ทุกคนอยู่แล้ว — คงขอบเขต "ทุกคน" ไว้ แจ้งซ้ำเฉพาะที่เลือก */ }
+    else{
+      const units=[...((prev&&prev.on&&prev.units)||[])]; sc.units.forEach(x=>{ if(!units.some(y=>y.f===x.f&&y.v===x.v)) units.push(x); });
+      const emps=[...new Set([...((prev&&prev.on&&prev.emps)||[]),...sc.emps])];
+      rec={...rec,mode:'select',units,emps};
+    }
+  }
+  map[cy]=rec; localStorage.setItem(ATT_RELEASE_KEY,JSON.stringify(map));
+  appendAuditLog('setting','เปิดให้พนักงานดูสถิติเวลาทำงาน','รอบ '+cy,'ผู้รับ '+to.length+' คน · ขอบเขต '+attScopeText(rec));
   renderAttRelease();
   const pushed=await pushAttRelease();
   const cfg=loadMs365Config(); const link=cfg.appUrl?`\n\nเข้าระบบ: ${cfg.appUrl}`:'';
@@ -10801,14 +10885,14 @@ async function withdrawAttStats(){
 /* การ์ดฝั่งพนักงาน (เมนู 8) — เห็นเฉพาะข้อมูลตนเอง และเฉพาะเมื่อ Admin เปิดให้ดูแล้ว */
 function updateMyAttNav(){
   const n=document.getElementById('navMyAtt'); if(!n) return; const me=CURRENT_SESSION_USER;
-  n.style.display=(me&&isAttReleased()&&ATTENDANCE[me[0]])?'flex':'none';
+  n.style.display=(me&&isAttReleased(null,me[0])&&ATTENDANCE[me[0]])?'flex':'none';
 }
 function renderMyAttStats(){
   try{ updateMyAttNav(); }catch(e){}
   const card=document.getElementById('myAttStatsCard'); if(!card) return;
   const me=CURRENT_SESSION_USER; const cy=String(getCurrentEvalCycleYear());
   const nr=document.getElementById('myAttNotReleased');
-  if(!me||!isAttReleased(cy)||!ATTENDANCE[me[0]]){ card.style.display='none'; if(nr){ nr.style.display=''; const t=nr.querySelector('div'); if(t) t.textContent=(me&&isAttReleased(cy))?'ยังไม่มีข้อมูลเวลาทำงานของคุณในระบบ — ติดต่อ HR':'HR ยังไม่เปิดให้ดูสถิติเวลาทำงานในรอบนี้ — จะแจ้งให้ทราบทางอีเมล/LINE เมื่อเปิดแล้ว'; } return; }
+  if(!me||!isAttReleased(cy,me[0])||!ATTENDANCE[me[0]]){ card.style.display='none'; if(nr){ nr.style.display=''; const t=nr.querySelector('div'); if(t) t.textContent=(me&&isAttReleased(cy,me[0]))?'ยังไม่มีข้อมูลเวลาทำงานของคุณในระบบ — ติดต่อ HR':'HR ยังไม่เปิดให้ดูสถิติเวลาทำงานในรอบนี้ — จะแจ้งให้ทราบทางอีเมล/LINE เมื่อเปิดแล้ว'; } return; }
   if(nr) nr.style.display='none';
   const b=attendanceBreakdown(me[0]); const lv=getAssignedEvalLevel(me);
   let zTxt='<span style="color:#7b8796">ยังไม่ได้กำหนดระดับแบบฟอร์ม — ติดต่อ HR</span>';
