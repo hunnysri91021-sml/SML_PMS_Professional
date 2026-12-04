@@ -10922,7 +10922,11 @@ function medCertFmt(v){
   v=String(v||'').trim();
   if(!v) return '';
   const m=v.match(/^(\d+)\.(\d+)\.(\d+)$/);
-  return m ? `${+m[1]} วัน ${+m[2]} ชม. ${+m[3]} นาที` : v;
+  if(m) return `${+m[1]} วัน ${+m[2]} ชม. ${+m[3]} นาที`;
+  const m2=v.match(/^(\d+)\.(\d+)$/);
+  if(m2) return `${+m2[1]} วัน ${+m2[2]} ชม.`;
+  if(/^\d+$/.test(v)) return `${+v} วัน`; // ตัวเลขเดียว = จำนวนวัน
+  return v;
 }
 function myMedCertText(code){
   return medCertFmt(ATTENDANCE[code]&&ATTENDANCE[code].medCert) || '—';
