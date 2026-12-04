@@ -787,6 +787,7 @@ input[type="checkbox"]{accent-color:#0b63ce}
 
 <style>
 .att-fail-mark{cursor:pointer;font-size:14px}.att-fail-row td{background:#fff5f5}.att-fail-banner{margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.att-ex-ok{font-size:10px;color:#047857;background:#ecfdf5;border-radius:8px;padding:1px 6px;white-space:nowrap}.att-ex-upd{font-size:10px;color:#b45309;background:#fffbeb;border-radius:8px;padding:1px 6px;white-space:nowrap}.att-ex-web{font-size:10px;color:#475569;background:#f1f5f9;border-radius:8px;padding:1px 6px;white-space:nowrap}
 .att-total-row td{background:#eef4fb;font-weight:800;border-top:2px solid #b9cbe0;color:#0f2742}
 .net-busy{position:fixed;left:50%;bottom:18px;transform:translate(-50%,20px);z-index:100000;max-width:calc(100vw - 28px);
   display:flex;align-items:center;gap:9px;padding:10px 16px;border-radius:999px;font-size:13px;font-weight:700;
@@ -11539,6 +11540,8 @@ async function ms365SyncAttendance(silent=false){
     const startIdx = (firstCell === 'empid*' || firstCell === 'empid') ? 1 : 0;
 
     let imported=0, unmatched=[];
+    const attBefore={}; Object.keys(ATTENDANCE).forEach(c=>{ attBefore[c]=attFp(ATTENDANCE[c]); });
+    const attInExcel=new Set();
     for(let i=startIdx;i<rows.length;i++){
       const c = rows[i];
       const code = String(c[0] ?? '').trim();
@@ -11557,6 +11560,7 @@ async function ms365SyncAttendance(silent=false){
         medCert:String(c[10] ?? '').trim()
       };
       ATTENDANCE[code] = rec;
+      attInExcel.add(code);
       imported++;
     }
     if(!imported && !unmatched.length) throw new Error('ไม่พบแถวข้อมูลที่มีรหัสพนักงาน — ตรวจสอบว่าตาราง Attendance ตรงตาม Template HRGO');
@@ -11572,6 +11576,14 @@ async function ms365SyncAttendance(silent=false){
       });
     }catch(e){ /* ไม่มีตาราง AttendanceDetail — ข้ามได้ */ }
 
+    /* #355: เทียบข้อมูลในเว็บ (ก่อนดึง) กับ Excel — ตรงกัน = ✓, ต่างกัน = ปรับตาม Excel, ไม่มีใน Excel = เฉพาะเว็บ */
+    const attSt={}; const attNow=new Date().toISOString();
+    Object.keys(ATTENDANCE).forEach(c=>{
+      if(!attInExcel.has(c)) attSt[c]={s:'webonly',at:attNow};
+      else if(attBefore[c]===undefined || attBefore[c]===attFp(ATTENDANCE[c])) attSt[c]={s:(attBefore[c]===undefined?'new':'match'),at:attNow};
+      else attSt[c]={s:'updated',at:attNow};
+    });
+    attExcelStateSave(attSt);
     saveAttendance();
     renderAttendanceList();
     if(typeof currentLevel!=='undefined' && currentLevel && typeof renderZStats==='function') renderZStats(currentLevel);
@@ -11630,6 +11642,13 @@ function buildAttendanceDetailRow(code, a){
     ...[a.personalDay,a.personalHr,a.personalMin,a.sickDay,a.sickHr,a.sickMin,a.lateMin].map(v=>Number(v)>0?Number(v):'')];
 }
 /* #353: เครื่องหมาย ⚠️ ข้างชื่อคนที่ข้อมูลเวลาขึ้น Excel ไม่สำเร็จ — เก็บใน localStorage ({รหัส:{reason,at}}) จนกว่าจะส่งสำเร็จ */
+/* #355: สถานะเทียบกับ Excel ต่อรหัส ({รหัส:{s:'match'|'updated'|'new'|'webonly',at}}) — เก็บต่อเครื่อง */
+const ATT_EXCEL_STATE_KEY='smlPmsAttExcelState';
+function attExcelStateLoad(){ try{ return JSON.parse(localStorage.getItem(ATT_EXCEL_STATE_KEY)||'{}')||{}; }catch(e){ return {}; } }
+function attExcelStateSave(m){ try{ localStorage.setItem(ATT_EXCEL_STATE_KEY, JSON.stringify(m)); }catch(e){} }
+function attExcelStateSet(code,s){ const m=attExcelStateLoad(); m[code]={s,at:new Date().toISOString()}; attExcelStateSave(m); }
+/* ลายนิ้วมือข้อมูลที่ Excel ตาราง Attendance เก็บ (สาย/กลับก่อน/ขาด/ป่วย/กิจ เป็นนาที) */
+function attFp(a){ if(!a) return ''; return [Number(a.lateCount)||0,Number(a.earlyCount)||0,Number(a.absentDay)||0,leaveMinutes(a,'personal'),leaveMinutes(a,'sick')].join('|'); }
 const ATT_PUSH_FAIL_KEY='smlPmsAttPushFail';
 function attPushFailLoad(){ try{ return JSON.parse(localStorage.getItem(ATT_PUSH_FAIL_KEY)||'{}')||{}; }catch(e){ return {}; } }
 function attPushFailSave(m){ try{ localStorage.setItem(ATT_PUSH_FAIL_KEY, JSON.stringify(m)); }catch(e){} }
@@ -11637,7 +11656,7 @@ function attPushMark(code, err, where){
   const m=attPushFailLoad(); m[code]={reason:(where?where+': ':'')+String(err?.message||err||'ไม่ทราบสาเหตุ').slice(0,200), at:new Date().toISOString()};
   attPushFailSave(m); if(typeof renderAttendanceList==='function') renderAttendanceList();
 }
-function attPushClear(code){
+function attPushClear(code){ try{ attExcelStateSet(code,"match"); }catch(e){}
   const m=attPushFailLoad(); if(!m[code]) return; delete m[code]; attPushFailSave(m);
   if(typeof renderAttendanceList==='function') renderAttendanceList();
 }
@@ -17705,8 +17724,10 @@ function renderAttendanceList(){
         <td><button class="btn btn-sm btn-p" onclick="saveAttendanceRowInline('${escJs(code)}')">💾</button> <button class="btn btn-sm" onclick="cancelEditAttendanceRow()">✖️</button></td></tr>`;
     }
     const pf=failMap[code];
+    const exSt=(attExcelStateLoad()[code]||{}).s;
+    const exMark = pf ? '' : (exSt==='match'||exSt==='new' ? ' <span class="att-ex-ok" title="ข้อมูลตรงกับ Excel 365">✓ Excel</span>' : exSt==='updated' ? ' <span class="att-ex-upd" title="ข้อมูลต่างจากเดิม — ปรับตาม Excel 365 แล้ว">🔄 Excel</span>' : exSt==='webonly' ? ' <span class="att-ex-web" title="มีเฉพาะในเว็บ ยังไม่พบแถวนี้ใน Excel — ลองกดส่งขึ้น Excel">🌐 เว็บเท่านั้น</span>' : '');
     const failMark = pf ? ` <span class="att-fail-mark" title="ส่งขึ้น Excel ไม่สำเร็จ: ${escH(pf.reason)} — คลิกเพื่อลองส่งใหม่" onclick="retryAttendancePush('${escJs(code)}')">⚠️</span>` : '';
-    return `<tr${pf?' class="att-fail-row"':''}><td><b>${escH(code)}</b>${failMark}</td><td>${escH(name)}</td><td>${Number(a.absentDay)>0?a.absentDay:'-'}</td>
+    return `<tr${pf?' class="att-fail-row"':''}><td><b>${escH(code)}</b>${failMark}${exMark}</td><td>${escH(name)}</td><td>${Number(a.absentDay)>0?a.absentDay:'-'}</td>
       <td title="สาย ${a.lateCount||0} + กลับก่อน ${a.earlyCount||0} ครั้ง">${(a.lateCount||0)+(a.earlyCount||0)||'-'}</td><td>${Number(a.lateMin)>0?a.lateMin:'-'}</td>
       ${d3(a.personalDay,a.personalHr,a.personalMin)}${d3(a.sickDay,a.sickHr,a.sickMin)}${d3(dTot[0],dTot[1],dTot[2])}
       <td title="ค่าที่บันทึก: ${escH(a.medCert||'')}">${escH(medCertFmt(a.medCert))||'-'}</td>
