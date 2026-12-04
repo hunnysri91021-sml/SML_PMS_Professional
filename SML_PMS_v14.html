@@ -2252,6 +2252,7 @@ img,svg,canvas{max-width:100%}
     <div class="card" id="myAttStatsCard" style="margin-bottom:14px">
       <div class="card-h"><div><h3>⏱️ สถิติเวลาทำงานและคะแนนวันลาของฉัน</h3><small style="color:#7b8796" id="myAttStatsSub"></small></div></div>
       <div class="card-b" id="myAttStatsBody"></div>
+      <div class="card-b" id="myAttReportBox" style="padding-top:0"></div>
     </div>
   </section>
 
@@ -2636,6 +2637,11 @@ img,svg,canvas{max-width:100%}
         </div>
         <div id="attPeriodMeta" style="font-size:11px;color:var(--text3);margin-top:8px"></div>
       </div>
+    </div>
+
+    <div class="card" id="attReportCard" style="margin-bottom:14px;display:none">
+      <div class="card-h"><div><h3>📩 พนักงานแจ้งข้อมูลเวลา/วันลาไม่ถูกต้อง <span id="attReportCount" class="bd b-r" style="margin-left:6px"></span></h3><small style="color:#7b8796">พนักงานแจ้งจากเมนู "สถิติเวลาทำงานของฉัน" — ตรวจแล้วแก้ที่ตารางด้านล่าง แล้วกด "ตอบกลับ/ปิดเรื่อง"</small></div></div>
+      <div class="card-b" id="attReportList"></div>
     </div>
 
     <div class="card" id="attReleaseCard" style="margin-bottom:14px">
@@ -4117,11 +4123,11 @@ document.querySelectorAll('.nav-item').forEach(n=>n.onclick=()=>{
   if(p==='audit' && typeof ms365SyncAuditLog==='function') ms365SyncAuditLog(true);
   if(p==='cyclesetup' && typeof renderCycleSetupTimeline==='function') renderCycleSetupTimeline();
   if((p==='import'||p==='myeval') && typeof renderAttPeriod==='function') renderAttPeriod();
-  if(p==='import' && typeof renderAttendanceList==='function') renderAttendanceList();
+  if(p==='import' && typeof renderAttendanceList==='function'){ renderAttendanceList(); if(typeof ms365SyncAttReports==='function') ms365SyncAttReports(true); }
   if(p==='cycle' && typeof renderCyclesTable==='function'){ renderCyclesTable(); populateCycleStepsCycleSel(); renderCycleSteps(); }
   if(p==='cycle' && typeof syncGradeVisSettingUi==='function') syncGradeVisSettingUi();
   if(p==='myresult' && typeof renderMyResult==='function') renderMyResult();
-  if(p==='myatt') renderMyAttStats();
+  if(p==='myatt'){ renderMyAttStats(); if(typeof ms365SyncAttReports==='function') ms365SyncAttReports(true); }
   if(p==='orgmaster' && typeof renderOrgMasterLists==='function') renderOrgMasterLists();
   if(p==='orgmaster' && typeof ms365SyncOrgMaster==='function') ms365SyncOrgMaster(true);
   if(p==='evaleligibility' && typeof renderEvalEligibilityPage==='function') renderEvalEligibilityPage();
@@ -5505,7 +5511,7 @@ async function runLoginSyncsCritical(){
 function runLoginSyncsBackground(){
   return Promise.all([
     'ms365SyncKpiGoals','ms365SyncIdp','ms365SyncAuditLog','ms365SyncOrgMaster','ms365SyncApprovalSignatures',
-    'ms365SyncStageSigners','ms365SyncDisputes','ms365SyncHrNotes','ms365SyncEvalComments','ms365SyncAckChannel','ms365SyncRejectFlags'
+    'ms365SyncStageSigners','ms365SyncDisputes','ms365SyncAttReports','ms365SyncHrNotes','ms365SyncEvalComments','ms365SyncAckChannel','ms365SyncRejectFlags'
   ].map(n=>_loginSyncCall(n, true))).then(()=>{
     try{ if(typeof renderWorkflowPages==='function') renderWorkflowPages(); }catch(e){}
     try{ if(typeof renderNavBadges==='function') renderNavBadges(); }catch(e){}
@@ -10592,6 +10598,104 @@ async function ms365SyncDisputes(silent=true){
   }catch(e){ appendSyncLog('ms365SyncDisputes: ดึงจาก Excel ล้มเหลว — '+(e&&e.message||e),false); }
 }
 
+/* ===== พนักงานแจ้งข้อมูลเวลา/วันลาไม่ถูกต้อง (หลัง Admin เปิดให้ดูสถิติ, #343) =====
+   store {empCode|cycle: {status:'open'|'resolved', items, note, raisedAt, raisedBy, resolvedAt, resolvedBy, resolveNote}}
+   sync ผ่านตาราง Approvals (step AttReportRaised/AttReportResolved, comment '| ATTREPORT:'+JSON) — พนักงานเขียนแถวของตัวเองได้ตามสิทธิ์ Worker เดิม
+   ไม่แตะคะแนน/ข้อมูลเวลา/สถานะใบประเมิน: เป็นเพียงคำร้องให้ HR ตรวจ */
+const ATT_REPORTS_KEY='smlPmsAttReports';
+const ATT_REPORT_ITEMS=['มาสาย/กลับก่อน','ขาดงาน','ลากิจ','ลาป่วย','อื่นๆ'];
+function loadAttReports(){ try{return JSON.parse(localStorage.getItem(ATT_REPORTS_KEY)||'{}');}catch(e){return {};} }
+function saveAttReports(m){ localStorage.setItem(ATT_REPORTS_KEY,JSON.stringify(m)); }
+function attReportStamp(r){ return [r&&r.raisedAt,r&&r.resolvedAt].filter(Boolean).sort().pop()||''; }
+function getAttReport(code,cycle){ return loadAttReports()[code+'|'+cycle]||null; }
+function openAttReports(){ const m=loadAttReports(); return Object.keys(m).filter(k=>m[k]&&m[k].status==='open').sort((a,b)=>String(m[a].raisedAt).localeCompare(String(m[b].raisedAt))); }
+async function pushAttReportEvent(code,cycle,step,rec){
+  const cfg=loadMs365Config(); const emp=MASTER_USERS.find(u=>u[0]===code); const me=CURRENT_SESSION_USER;
+  if(!isMs365Configured(cfg)){ appendSyncLog('pushAttReportEvent: ยังไม่ได้ตั้งค่า MS365 — บันทึกเฉพาะเครื่องนี้',false); return false; }
+  try{ await graphAddTableRow('Approvals',[code,emp?emp[1]:'',cycle,step,me?me[1]:'',new Date().toISOString(),'| ATTREPORT:'+JSON.stringify(rec)]); appendSyncLog('Push '+step+' ('+code+') เข้า Approvals',true); return true; }
+  catch(e){ appendSyncLog('Push '+step+' ('+code+') เข้า Approvals ไม่สำเร็จ: '+(e&&e.message||e),false); return false; }
+}
+function renderMyAttReportBox(){
+  const box=document.getElementById('myAttReportBox'); if(!box) return;
+  const me=CURRENT_SESSION_USER; const cy=String(getCurrentEvalCycleYear()); if(!me){ box.innerHTML=''; return; }
+  const r=getAttReport(me[0],cy); let st='';
+  if(r){ st = r.status==='open'
+    ? `<div class="al al-w" style="margin:0 0 10px"><span>⏳</span><div><b>แจ้งแล้ว — รอ HR ตรวจสอบ</b> (${escH(new Date(r.raisedAt).toLocaleString('th-TH'))})<br>รายการ: ${escH((r.items||[]).join(', ')||'—')}<br>${escH(r.note||'')}</div></div>`
+    : `<div class="al al-s" style="margin:0 0 10px"><span>✅</span><div><b>HR ตอบกลับแล้ว</b> (${escH(new Date(r.resolvedAt).toLocaleString('th-TH'))}${r.resolvedBy?' โดย '+escH(r.resolvedBy):''})<br>${escH(r.resolveNote||'ตรวจสอบ/แก้ไขข้อมูลแล้ว')}<br><small>ที่แจ้ง: ${escH((r.items||[]).join(', ')||'—')} — ${escH(r.note||'')}</small></div></div>`; }
+  const canForm = !r || r.status!=='open';
+  box.innerHTML = '<div style="margin-top:14px;padding-top:12px;border-top:1px dashed #cbd5e1"><div style="font-weight:700;margin-bottom:8px">⚠️ ข้อมูลไม่ถูกต้อง?</div>'+st
+    +(canForm?`<div style="font-size:12px;color:#516070;margin-bottom:6px">เลือกรายการที่ไม่ถูกต้อง และอธิบายสั้นๆ (เช่น วันที่/จำนวนที่ถูกต้องตามที่เคยลา) — HR จะตรวจและตอบกลับ</div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px">${ATT_REPORT_ITEMS.map((t,i)=>`<label style="display:flex;gap:5px;align-items:center;font-size:13px"><input type="checkbox" class="attrep-chk" value="${escH(t)}" style="width:auto">${escH(t)}</label>`).join('')}</div>
+      <textarea id="attRepNote" rows="3" maxlength="400" style="width:100%" placeholder="รายละเอียด (อย่างน้อย 10 ตัวอักษร)"></textarea>
+      <button class="btn btn-p" style="margin-top:8px" onclick="submitAttReport()">📨 ส่งแจ้ง HR</button>`:'')+'</div>';
+}
+async function submitAttReport(){
+  const me=CURRENT_SESSION_USER; const cy=String(getCurrentEvalCycleYear());
+  if(!me||!isAttReleased(cy)||!ATTENDANCE[me[0]]){ smlToast('ยังไม่เปิดให้ดูสถิติ หรือไม่มีข้อมูลเวลาของคุณ','warn'); return; }
+  if(typeof isCycleLocked==='function'&&isCycleLocked(cy)){ smlToast('รอบนี้ปิดแล้ว — ติดต่อ HR โดยตรง','warn'); return; }
+  const prev=getAttReport(me[0],cy); if(prev&&prev.status==='open'){ smlToast('คุณแจ้งไปแล้ว รอ HR ตอบกลับ','info'); return; }
+  const items=[...document.querySelectorAll('.attrep-chk:checked')].map(e=>e.value);
+  const note=(document.getElementById('attRepNote')?.value||'').trim();
+  if(!items.length){ smlToast('กรุณาเลือกรายการที่ไม่ถูกต้องอย่างน้อย 1 รายการ','warn'); return; }
+  if(note.length<10){ smlToast('กรุณาอธิบายรายละเอียดอย่างน้อย 10 ตัวอักษร','warn'); return; }
+  const rec={status:'open',items,note:note.slice(0,400),raisedAt:new Date().toISOString(),raisedBy:me[1]};
+  const m=loadAttReports(); m[me[0]+'|'+cy]=rec; saveAttReports(m);
+  appendAuditLog('attendance','พนักงานแจ้งข้อมูลเวลาไม่ถูกต้อง',me[0],items.join(', ')+' | '+rec.note);
+  renderMyAttReportBox();
+  const pushed=await pushAttReportEvent(me[0],cy,'AttReportRaised',rec);
+  /* แจ้ง Admin/HR (อีเมล + กลุ่ม LINE) — best-effort ไม่ใส่ตัวเลขคะแนน */
+  const admins=MASTER_USERS.filter(u=>u[12]==='active'&&['admin','sysadmin'].includes(u[2])&&u[15]);
+  const msg=`พนักงาน ${me[1]} (${me[0]}) แจ้งว่าข้อมูลเวลา/วันลาไม่ถูกต้อง: ${items.join(', ')}\nตรวจที่หน้า "Import ข้อมูลเวลา" ในระบบ SML PMS แล้วตอบกลับ`;
+  let em={sentCount:0}; try{ if(admins.length) em=await sendEmailToList(admins,'SML PMS: พนักงานแจ้งข้อมูลเวลาไม่ถูกต้อง',msg); }catch(e){}
+  let gl={sent:false}; try{ gl=await notifyAdminGroupLine(msg); }catch(e){}
+  smlToast('ส่งแจ้ง HR แล้ว'+((em.sentCount||gl.sent)?' · แจ้งเตือน HR แล้ว':'')+(pushed?'':' · ⚠️ ยังไม่ขึ้น Excel (เฉพาะเครื่องนี้)'),pushed?'ok':'warn');
+}
+function renderAttReportAdmin(){
+  const card=document.getElementById('attReportCard'); if(!card) return;
+  const adm=(typeof isAdminOrSysadmin==='function')&&isAdminOrSysadmin(); const m=loadAttReports();
+  const keys=Object.keys(m); if(!adm||!keys.length){ card.style.display='none'; return; }
+  card.style.display='';
+  const open=keys.filter(k=>m[k].status==='open').sort((a,b)=>String(m[a].raisedAt).localeCompare(String(m[b].raisedAt)));
+  const done=keys.filter(k=>m[k].status==='resolved').sort((a,b)=>String(m[b].resolvedAt).localeCompare(String(m[a].resolvedAt))).slice(0,5);
+  document.getElementById('attReportCount').textContent=open.length?('รอตอบ '+open.length):'';
+  const row=(k,isOpen)=>{ const [code,cy]=k.split('|'); const r=m[k]; const e=MASTER_USERS.find(u=>u[0]===code);
+    return `<div style="padding:9px 0;border-bottom:1px solid #eef2f6"><div><b>${escH(e?e[1]:code)}</b> <span style="color:#7b8796">(${escH(code)} · รอบ ${escH(cy)})</span> ${isOpen?'<span class="bd b-y">รอตรวจ</span>':'<span class="bd b-g">ตอบแล้ว</span>'}</div>
+      <div style="font-size:13px;margin:3px 0">รายการ: ${escH((r.items||[]).join(', '))}<br>${escH(r.note||'')}</div>
+      <div style="font-size:11px;color:#7b8796">${escH(new Date(r.raisedAt).toLocaleString('th-TH'))}${!isOpen&&r.resolveNote?' · ตอบ: '+escH(r.resolveNote):''}</div>
+      ${isOpen?`<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="gotoAttEdit('${escJs(code)}')">✏️ ไปแก้ข้อมูลเวลา</button><button class="btn btn-p" onclick="resolveAttReport('${escJs(k)}')">✓ ตอบกลับ/ปิดเรื่อง</button></div>`:''}</div>`; };
+  document.getElementById('attReportList').innerHTML = (open.length?open.map(k=>row(k,true)).join(''):'<div style="color:#7b8796;font-size:13px">ไม่มีเรื่องค้าง</div>')
+    +(done.length?'<div style="margin-top:10px;font-size:12px;color:#7b8796">ตอบแล้วล่าสุด</div>'+done.map(k=>row(k,false)).join(''):'');
+}
+function gotoAttEdit(code){ const i=document.getElementById('mn_emp'); if(i){ i.value=code; try{ onManualEmpChange(); }catch(e){} i.scrollIntoView({behavior:'smooth',block:'center'}); } }
+async function resolveAttReport(key){
+  if(!isAdminOrSysadmin()){ smlToast('เฉพาะ Admin/HR','warn'); return; }
+  const m=loadAttReports(); const r=m[key]; if(!r||r.status!=='open') return;
+  const [code,cy]=key.split('|'); const note=prompt('ข้อความตอบกลับพนักงาน (เช่น แก้ไขแล้ว / ตรวจแล้วข้อมูลถูกต้องเพราะ…)','แก้ไขข้อมูลแล้ว'); if(note===null) return;
+  const me=CURRENT_SESSION_USER; r.status='resolved'; r.resolvedAt=new Date().toISOString(); r.resolvedBy=me?me[1]:''; r.resolveNote=String(note).trim().slice(0,300); m[key]=r; saveAttReports(m);
+  appendAuditLog('attendance','HR ตอบกลับเรื่องข้อมูลเวลา',code,r.resolveNote); renderAttReportAdmin();
+  const ok=await pushAttReportEvent(code,cy,'AttReportResolved',r);
+  const emp=MASTER_USERS.find(u=>u[0]===code); let ntf='';
+  if(emp){ const cfg=loadMs365Config(); const txt='HR ตอบกลับเรื่องข้อมูลเวลา/วันลาของคุณแล้ว ดูที่เมนู "สถิติเวลาทำงานของฉัน"'+(cfg.appUrl?'\n'+cfg.appUrl:'');
+    try{ const a=await sendEmailToList(emp[15]?[emp]:[],'SML PMS: HR ตอบกลับเรื่องข้อมูลเวลาของคุณ',txt); const b=await sendLineReminder([emp],txt); ntf=(a.sentCount||b.sent)?' · แจ้งพนักงานแล้ว':' · (ยังไม่ได้แจ้งพนักงาน — ไม่มีช่องทาง)'; }catch(e){} }
+  smlToast('ปิดเรื่องแล้ว'+ntf+(ok?'':' · ⚠️ ยังไม่ขึ้น Excel (เฉพาะเครื่องนี้)'),ok?'ok':'warn');
+}
+async function ms365SyncAttReports(silent=true){
+  const cfg=loadMs365Config();
+  if(!isMs365Configured(cfg)){ appendSyncLog('ms365SyncAttReports: ยังไม่ได้ตั้งค่า MS365',false); return; }
+  try{
+    const rows=await graphListTableRows('Approvals'); const m=loadAttReports(); let changed=false;
+    rows.forEach(r=>{
+      const step=String(r[3]??'').trim(); if(!/^AttReport(Raised|Resolved)$/.test(step)) return;
+      const code=String(r[0]??'').trim(), cycle=String(r[2]??'').trim(), cm=String(r[6]??''); const i=cm.indexOf('| ATTREPORT:');
+      if(!code||!cycle||i<0) return; let rec; try{ rec=JSON.parse(cm.slice(i+12)); }catch(e){ return; }
+      if(!rec||!Array.isArray(rec.items)) return;
+      const key=code+'|'+cycle; const cur=m[key]; if(!cur||attReportStamp(rec)>attReportStamp(cur)){ m[key]=rec; changed=true; }
+    });
+    if(changed){ saveAttReports(m); try{ renderAttReportAdmin(); renderMyAttReportBox(); }catch(e){} }
+    appendSyncLog('Sync การแจ้งข้อมูลเวลาไม่ถูกต้อง: ตรวจ '+rows.length+' แถว'+(changed?' (มีการอัปเดต)':''),true);
+  }catch(e){ appendSyncLog('ms365SyncAttReports: ดึงจาก Excel ล้มเหลว — '+(e&&e.message||e),false); }
+}
+
 /* #257: เปิด/ปิดระบบ (Admin/sysadmin) — ปิด = ผู้ใช้ที่ไม่ใช่ admin/sysadmin เข้า/ใช้ระบบไม่ได้
    เก็บใน localStorage + sync ข้ามเครื่องผ่าน FormWeights แถว '__sysopen__' (ใหม่กว่าชนะด้วย at)
    ค่าเริ่มต้น = เปิด (ไม่เปลี่ยนพฤติกรรมเดิม). เป็นการกั้นฝั่งหน้าเว็บ ไม่ใช่ความปลอดภัยจริง (#17) */
@@ -10619,7 +10723,7 @@ function renderAttPeriod(){
   const adm=(typeof isAdminOrSysadmin==='function')&&isAdminOrSysadmin();
   if(f&&document.activeElement!==f) f.value=p.from||''; if(to&&document.activeElement!==to) to.value=p.to||'';
   [f,to,document.getElementById('attPeriodSaveBtn')].forEach(e=>{ if(e) e.disabled=!adm; });
-  try{ renderAttRelease(); }catch(e){}
+  try{ renderAttRelease(); renderAttReportAdmin(); }catch(e){}
   const m=document.getElementById('attPeriodMeta'); if(m) m.textContent=p.at?('บันทึกล่าสุด '+new Date(p.at).toLocaleString('th-TH')+(p.by?' โดย '+p.by:'')):'';
 }
 async function saveAttPeriod(){
@@ -10717,6 +10821,7 @@ function renderMyAttStats(){
     +row('วันลารวมที่ใช้คิดคะแนน',b.zDays+' วัน')+row('คะแนนเวลาทำงาน (Z)',zTxt)
     +'<div style="font-size:11px;color:var(--text3);margin-top:8px">เป็นข้อมูลเบื้องต้นเพื่อให้ตรวจสอบ ไม่ใช่ผลประเมินสุดท้าย · หากไม่ถูกต้องแจ้ง HR</div>';
   card.style.display='';
+  try{ renderMyAttReportBox(); }catch(e){}
 }
 const SYSTEM_OPEN_KEY='smlPmsSystemOpen';
 /* #312: ตั้งเวลาปิด/เปิดล่วงหน้าได้ (closeAt/openAt เป็น ISO) — ปิดอยู่เมื่อ: ปิดด้วยมือ (open=false) ยกเว้นถึงเวลา openAt แล้วเปิดเอง,
@@ -11952,6 +12057,7 @@ async function ms365SyncRejectFlags(silent=true){
     rows.forEach(r=>{
       const code=String(r[0]??'').trim(), cycle=String(r[2]??'').trim(), step=String(r[3]??'').trim(), at=String(r[5]??'');
       if(!code||!cycle||!step||!at) return;
+      if(/^AttReport/.test(step)) return; /* #343: คำร้องข้อมูลเวลาไม่ใช่ขั้นอนุมัติ — ห้ามบังแถว Rejected* ล่าสุด */
       const k=code+'|'+cycle;
       if(!latest[k] || new Date(at)>new Date(latest[k].at)) latest[k]={step,at,by:String(r[4]??''),comment:String(r[6]??'')};
     });
