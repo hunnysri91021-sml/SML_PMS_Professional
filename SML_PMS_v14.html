@@ -786,6 +786,7 @@ input[type="checkbox"]{accent-color:#0b63ce}
 </style>
 
 <style>
+.att-total-row td{background:#eef4fb;font-weight:800;border-top:2px solid #b9cbe0;color:#0f2742}
 .net-busy{position:fixed;left:50%;bottom:18px;transform:translate(-50%,20px);z-index:100000;max-width:calc(100vw - 28px);
   display:flex;align-items:center;gap:9px;padding:10px 16px;border-radius:999px;font-size:13px;font-weight:700;
   background:#0f2742;color:#fff;box-shadow:0 8px 24px rgba(15,39,66,.28);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
@@ -2807,6 +2808,7 @@ img,svg,canvas{max-width:100%}
           <tr><th>ครั้ง</th><th>นาที</th><th>วัน</th><th>ช.ม.</th><th>นาที</th><th>วัน</th><th>ช.ม.</th><th>นาที</th><th>วัน</th><th>ช.ม.</th><th>นาที</th></tr>
         </thead>
         <tbody id="attRows"></tbody>
+        <tfoot id="attFoot"></tfoot>
       </table></div>
     </div>
   </section>
@@ -14299,7 +14301,10 @@ const ATT_STATS_HEADERS=['รหัส','ชื่อ-สกุล','ขาด�
 function exportAttendanceStatsSheet(){
   const rows=Object.keys(ATTENDANCE).map(attendanceStatsRow).filter(Boolean);
   if(!rows.length){ smlToast('ยังไม่มีข้อมูลเวลาให้ Export','warn'); return; }
-  downloadCsv('สถิติการทำงานสะสม_'+getCurrentEvalCycleYear()+'_'+Date.now()+'.csv', ATT_STATS_HEADERS, rows);
+  const tt=attendanceStatsTotals(Object.keys(ATTENDANCE));
+  const z0=v=>Number(v)>0?v:'';
+  const totalRow = tt ? ['รวม','รวม '+tt.n+' คน',z0(tt.absent),z0(tt.lateCnt),z0(tt.lateMin),z0(tt.pD),z0(tt.pH),z0(tt.pM),z0(tt.sD),z0(tt.sH),z0(tt.sM),z0(tt.tD),z0(tt.tH),z0(tt.tM),''] : null;
+  downloadCsv('สถิติการทำงานสะสม_'+getCurrentEvalCycleYear()+'_'+Date.now()+'.csv', ATT_STATS_HEADERS, totalRow?rows.concat([totalRow]):rows);
   smlToast('Export สถิติสะสมแล้ว ('+rows.length+' คน)','ok');
 }
 function exportAttendanceList(){
@@ -17598,6 +17603,23 @@ function attendanceSearchMatch(code,q){
   return String(code).toLowerCase().includes(q) || String(name).toLowerCase().includes(q);
 }
 function clearAttendanceSearch(){ const s=document.getElementById('attSearch'); if(s){ s.value=''; } renderAttendanceList(); }
+/* #351: แถวรวมท้ายตารางวันลา — รวมทุกคนที่แสดงอยู่ (ตามคำค้นหา) บวกรายคอลัมน์ ไม่ทดหน่วย (แบบเดียวกับคอลัมน์ "รวม ป่วย+กิจ" ในใบสรุป #291)
+   ใช้ร่วมกับ Export สถิติสะสม; คืน null ถ้าไม่มีข้อมูล */
+function attendanceStatsTotals(codes){
+  const list=(codes||[]).filter(c=>ATTENDANCE[c]);
+  if(!list.length) return null;
+  const t={n:list.length,absent:0,lateCnt:0,lateMin:0,pD:0,pH:0,pM:0,sD:0,sH:0,sM:0,z:0};
+  list.forEach(c=>{
+    const a=ATTENDANCE[c], n=v=>Number(v)||0;
+    t.absent+=n(a.absentDay); t.lateCnt+=n(a.lateCount)+n(a.earlyCount); t.lateMin+=n(a.lateMin);
+    t.pD+=n(a.personalDay); t.pH+=n(a.personalHr); t.pM+=n(a.personalMin);
+    t.sD+=n(a.sickDay); t.sH+=n(a.sickHr); t.sM+=n(a.sickMin);
+    t.z+=computeZDays(a);
+  });
+  t.tD=t.pD+t.sD; t.tH=t.pH+t.sH; t.tM=t.pM+t.sM;
+  Object.keys(t).forEach(k=>{ t[k]=Math.round(t[k]*100)/100; });
+  return t;
+}
 function renderAttendanceList(){
   const el=document.getElementById('attRows'); if(!el) return;
   const allCodes=Object.keys(ATTENDANCE);
@@ -17637,6 +17659,17 @@ function renderAttendanceList(){
       <td title="ป่วย+กิจที่นับคะแนน ${leaveCountedDays(a)} วัน (เศษ ≥ 4 ชม. = 0.5)">${zDays.toFixed(2)}</td>
       <td><button class="btn btn-sm" onclick="editAttendanceRow('${escJs(code)}')">✏️</button> <button class="btn btn-sm btn-dg" onclick="deleteAttendanceRow('${escJs(code)}')">🗑️</button></td></tr>`;
   }).join('') : ('<tr><td colspan="17" style="text-align:center;color:#94a3b8;padding:16px">'+(allCodes.length ? 'ไม่พบรหัส/ชื่อที่ตรงกับ "'+escH(q)+'"' : 'ยังไม่มีข้อมูล — Import ไฟล์หรือกรอกด้วยตนเองด้านบน')+'</td></tr>');
+  const foot=document.getElementById('attFoot');
+  if(foot){
+    const t=attendanceStatsTotals(codes);
+    const v=x=>Number(x)>0?x:'-';
+    foot.innerHTML = t ? `<tr class="att-total-row"><td colspan="2"><b>รวม ${t.n} คน</b>${q?'<br><small>(ตามที่ค้นหา)</small>':''}</td>
+      <td>${v(t.absent)}</td><td>${v(t.lateCnt)}</td><td>${v(t.lateMin)}</td>
+      <td>${v(t.pD)}</td><td>${v(t.pH)}</td><td>${v(t.pM)}</td>
+      <td>${v(t.sD)}</td><td>${v(t.sH)}</td><td>${v(t.sM)}</td>
+      <td>${v(t.tD)}</td><td>${v(t.tH)}</td><td>${v(t.tM)}</td>
+      <td>-</td><td title="ผลรวมวันลารวมที่ใช้คิดคะแนน ของทุกคนในตาราง">${t.z.toFixed(2)}</td><td></td></tr>` : '';
+  }
   if(typeof renderAttendancePushStatus==='function') renderAttendancePushStatus();
 }
 
