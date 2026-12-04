@@ -10918,11 +10918,14 @@ function updateMyAttNav(){
   n.style.display=(me&&isAttReleased(null,me[0])&&ATTENDANCE[me[0]])?'flex':'none';
 }
 /* #347: ใบรับรองแพทย์สะสม (เก็บเป็นข้อความ วัน.ชม.นาที เช่น 10.5.0) — แสดงเป็น "10 วัน 5 ชม. 0 นาที"; ค่าว่าง = "—", รูปแบบอื่นแสดงตามที่บันทึก (ไม่เดา #14) */
-function myMedCertText(code){
-  const v=String((ATTENDANCE[code]&&ATTENDANCE[code].medCert)||'').trim();
-  if(!v) return '—';
+function medCertFmt(v){
+  v=String(v||'').trim();
+  if(!v) return '';
   const m=v.match(/^(\d+)\.(\d+)\.(\d+)$/);
   return m ? `${+m[1]} วัน ${+m[2]} ชม. ${+m[3]} นาที` : v;
+}
+function myMedCertText(code){
+  return medCertFmt(ATTENDANCE[code]&&ATTENDANCE[code].medCert) || '—';
 }
 function renderMyAttStats(){
   try{ updateMyAttNav(); }catch(e){}
@@ -14225,7 +14228,7 @@ function attendanceStatsRow(code){
   return [code, emp?emp[1]:(a.name||''), z(a.absentDay), (a.lateCount||0)+(a.earlyCount||0)||'', z(a.lateMin),
     z(a.personalDay),z(a.personalHr),z(a.personalMin), z(a.sickDay),z(a.sickHr),z(a.sickMin),
     z((Number(a.personalDay)||0)+(Number(a.sickDay)||0)), z((Number(a.personalHr)||0)+(Number(a.sickHr)||0)), z((Number(a.personalMin)||0)+(Number(a.sickMin)||0)),
-    a.medCert||''];
+    medCertFmt(a.medCert)];
 }
 const ATT_STATS_HEADERS=['รหัส','ชื่อ-สกุล','ขาดงาน (วัน)','มาสาย/กลับก่อน (ครั้ง)','มาสาย/กลับก่อน (นาที)','กิจ (วัน)','กิจ (ช.ม.)','กิจ (นาที)','ป่วย (วัน)','ป่วย (ช.ม.)','ป่วย (นาที)','รวมป่วย+กิจ (วัน)','รวมป่วย+กิจ (ช.ม.)','รวมป่วย+กิจ (นาที)','ใบรับรองแพทย์สะสม (ว.ชม.น.)'];
 function exportAttendanceStatsSheet(){
@@ -14239,7 +14242,7 @@ function exportAttendanceList(){
   if(!emps.length){ smlToast('ไม่มีพนักงานให้ Export','warn'); return; }
   downloadCsv('ข้อมูลเวลาทำงาน_'+getCurrentEvalCycleYear()+'_'+Date.now()+'.csv',
     ['รหัสพนักงาน','ชื่อ-สกุล','ฝ่าย/แผนก',...ATT_EXPORT_HEADERS,'หมายเหตุ/ใบรับรองแพทย์'],
-    emps.map(u=>[u[0],u[1],u[6]||u[4]||'',...attendanceExportCells(u[0]),(ATTENDANCE[u[0]]&&ATTENDANCE[u[0]].medCert)||'']));
+    emps.map(u=>[u[0],u[1],u[6]||u[4]||'',...attendanceExportCells(u[0]),medCertFmt(ATTENDANCE[u[0]]&&ATTENDANCE[u[0]].medCert)]));
   const missing = emps.filter(u=>!ATTENDANCE[u[0]]).length;
   smlToast('Export ข้อมูลเวลาทำงานแล้ว ('+emps.length+' คน)'+(missing?' · ยังไม่มีข้อมูล '+missing+' คน':''),missing?'warn':'ok');
 }
@@ -17565,7 +17568,7 @@ function renderAttendanceList(){
     return `<tr><td><b>${escH(code)}</b></td><td>${escH(name)}</td><td>${Number(a.absentDay)>0?a.absentDay:'-'}</td>
       <td title="สาย ${a.lateCount||0} + กลับก่อน ${a.earlyCount||0} ครั้ง">${(a.lateCount||0)+(a.earlyCount||0)||'-'}</td><td>${Number(a.lateMin)>0?a.lateMin:'-'}</td>
       ${d3(a.personalDay,a.personalHr,a.personalMin)}${d3(a.sickDay,a.sickHr,a.sickMin)}${d3(dTot[0],dTot[1],dTot[2])}
-      <td>${escH(a.medCert||'')||'-'}</td>
+      <td title="ค่าที่บันทึก: ${escH(a.medCert||'')}">${escH(medCertFmt(a.medCert))||'-'}</td>
       <td title="ป่วย+กิจที่นับคะแนน ${leaveCountedDays(a)} วัน (เศษ ≥ 4 ชม. = 0.5)">${zDays.toFixed(2)}</td>
       <td><button class="btn btn-sm" onclick="editAttendanceRow('${escJs(code)}')">✏️</button> <button class="btn btn-sm btn-dg" onclick="deleteAttendanceRow('${escJs(code)}')">🗑️</button></td></tr>`;
   }).join('') : ('<tr><td colspan="17" style="text-align:center;color:#94a3b8;padding:16px">'+(allCodes.length ? 'ไม่พบรหัส/ชื่อที่ตรงกับ "'+escH(q)+'"' : 'ยังไม่มีข้อมูล — Import ไฟล์หรือกรอกด้วยตนเองด้านบน')+'</td></tr>');
