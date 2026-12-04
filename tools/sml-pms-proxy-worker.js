@@ -35,6 +35,8 @@
  *                          "Basic settings" ของ Messaging API channel เดียวกันใน LINE Developers
  *                          Console) ใช้ตรวจลายเซ็น x-line-signature ของ webhook ด้านล่าง เพื่อ
  *                          พิสูจน์ว่าคำขอมาจาก LINE จริง ไม่ใช่ใครก็ได้ยิงมาปลอมๆ
+ *        APP_URL (ไม่บังคับ, #346) = ลิงก์เว็บ SML PMS เต็ม (https://…/SML_PMS_v14.html) — ตั้งแล้วพนักงานพิมพ์
+ *          "ประเมิน"/"เมนู" ในแชท LINE ได้ปุ่มลิงก์เข้าเว็บ (ไม่ตั้ง = บอกว่ายังไม่ได้ตั้งค่า)
  *        LINE_GROUP_ID (ไม่บังคับ, #340) = Group ID ของ "กลุ่ม LINE Admin/HR" (ขึ้นต้นด้วย C) — ตั้งแล้ว
  *                          ระบบจะส่งประกาศภายในทีม (มีคนส่งแบบประเมิน, สายบังคับบัญชาไม่ครบ, สรุปเตือน
  *                          อัตโนมัติของ Admin) เข้ากลุ่มนี้ วิธีได้ค่า: เปิด "Allow bot to join group chats"
@@ -640,6 +642,24 @@ async function pushLineMessage(token, userId, messages) {
   }
 }
 
+/* #346: ตอบกลับด้วยข้อความรูปแบบอื่น (เช่น Buttons Template) ผ่าน replyToken — ตรวจ res.ok เหมือน replyLine (#151) */
+async function replyLineMessages(accessToken, replyToken, messages) {
+  if (!accessToken || !replyToken) throw new Error('replyLineMessages: missing accessToken/replyToken');
+  const res = await fetch('https://api.line.me/v2/bot/message/reply', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ replyToken, messages }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error('LINE reply failed: ' + res.status + ' ' + errText);
+  }
+}
+
+/* #346: คำสั่งในแชท LINE ขอลิงก์เข้าเว็บประเมิน — พิมพ์คำใดคำหนึ่งนี้ (ตรงทั้งข้อความ ไม่สนตัวพิมพ์) */
+const LINE_OPEN_APP_KEYWORDS = ['ประเมิน', 'เข้าระบบ', 'เข้าเว็บ', 'ลิงก์', 'ลิงค์', 'เมนู', 'menu', 'link', 'app'];
+function isOpenAppKeyword(t) { return LINE_OPEN_APP_KEYWORDS.includes(String(t || '').trim().toLowerCase()); }
+
 /* ตอบกลับข้อความเดียวในแชท LINE ของคนที่เพิ่งส่งมา (ใช้ replyToken จาก event นั้นๆ เท่านั้น ใช้ได้
    ครั้งเดียวและมีอายุสั้นมาก — ต่างจาก sendLineMulticast ด้านบนที่ส่งแบบ broadcast ไปหลายคน)
    สำคัญ: ต้องเช็ค res.ok แล้วโยน error ถ้าพัง — เดิมฟังก์ชันนี้ fetch() เฉยๆไม่เช็คผลลัพธ์เลย ถ้า LINE
@@ -814,7 +834,7 @@ async function handleLineEvent(ev, env, token, driveId, itemId) {
      ทั้งที่ต้องพิมพ์รหัสพนักงานส่งมาด้วย → ตอบวิธีทำทันที (ไม่ต้องแตะ Excel) */
   if (ev && ev.type === 'follow' && ev.replyToken) {
     await replyLine(env.LINE_CHANNEL_ACCESS_TOKEN, ev.replyToken,
-      'ขอบคุณที่เพิ่มเพื่อน SML PMS 🙏\nเพื่อลงทะเบียนรับการแจ้งเตือน กรุณาพิมพ์ "รหัสพนักงาน" ของคุณส่งมาในแชทนี้ (เช่น 90526) แล้วรอข้อความยืนยัน\n(แค่เพิ่มเพื่อนยังไม่ถือว่าลงทะเบียน)'
+      'ขอบคุณที่เพิ่มเพื่อน SML PMS 🙏\nเพื่อลงทะเบียนรับการแจ้งเตือน กรุณาพิมพ์ "รหัสพนักงาน" ของคุณส่งมาในแชทนี้ (เช่น 90526) แล้วรอข้อความยืนยัน\n(แค่เพิ่มเพื่อนยังไม่ถือว่าลงทะเบียน)\n\n💡 พิมพ์ "ประเมิน" หรือ "เมนู" เมื่อไรก็ได้ เพื่อรับลิงก์เข้าเว็บประเมิน'
     ).catch((e) => console.error('follow reply failed:', (e && e.message) || e));
     return;
   }
@@ -824,6 +844,31 @@ async function handleLineEvent(ev, env, token, driveId, itemId) {
   if (!userId || !replyToken) return;
   const text = String(ev.message.text || '').trim();
   if (!text) return;
+
+  /* #346: ช่องทางเข้าเว็บประเมินจากแชท LINE — พิมพ์ "ประเมิน"/"เมนู"/"เข้าระบบ" ได้ปุ่มลิงก์เปิดเว็บ.
+     ลิงก์พาไปหน้าเข้าสู่ระบบจริงเสมอ (ยังต้องใส่ PIN) — ถ้า LINE นี้ผูกกับรหัสพนักงานแล้ว ใส่ ?ackCode= ให้
+     เติมรหัสในช่องล็อกอินอัตโนมัติ (เป็นแค่การเติมช่อง ไม่ใช่การยืนยันตัวตน เหมือน #175) */
+  if (isOpenAppKeyword(text)) {
+    const appUrl = String(env.APP_URL || '').trim();
+    if (!/^https?:\/\//i.test(appUrl)) {
+      await replyLine(env.LINE_CHANNEL_ACCESS_TOKEN, replyToken, 'ยังไม่ได้ตั้งค่าลิงก์เว็บประเมินของระบบ กรุณาแจ้ง Admin/HR');
+      return;
+    }
+    let code = '';
+    try {
+      const st = await listRows(token, driveId, itemId, 'EmployeeSettings');
+      const mine = st.find((r) => String(r[5] || '').trim() === userId);
+      if (mine) code = String(mine[0] || '').trim();
+    } catch (e) { console.error('open-app lookup failed:', (e && e.message) || e); }
+    const link = appUrl + (code ? (appUrl.includes('?') ? '&' : '?') + 'ackCode=' + encodeURIComponent(code) : '');
+    await replyLineMessages(env.LINE_CHANNEL_ACCESS_TOKEN, replyToken, [{
+      type: 'template', altText: 'เข้าเว็บประเมิน SML PMS: ' + link,
+      template: { type: 'buttons', title: 'SML PMS ระบบประเมินผล',
+        text: (code ? 'รหัสพนักงานของคุณถูกเติมให้แล้ว ' : 'ลงทะเบียน LINE ก่อน (พิมพ์รหัสพนักงาน) จะเติมรหัสให้อัตโนมัติ ') + 'กดปุ่มด้านล่างแล้วใส่ PIN เพื่อเข้าสู่ระบบ',
+        actions: [{ type: 'uri', label: 'เปิดเว็บประเมิน', uri: link }] },
+    }]);
+    return;
+  }
 
   const empRows = await listRows(token, driveId, itemId, 'Employees');
   const emp = empRows.find((r) => String(r[0] || '').trim().toLowerCase() === text.toLowerCase());
