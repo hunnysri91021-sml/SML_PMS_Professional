@@ -2676,7 +2676,7 @@ img,svg,canvas{max-width:100%}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px">
           <button class="btn btn-p" id="attReleaseBtn" onclick="releaseAttStats()">📣 เปิดให้พนักงานดู + แจ้งเตือน (อีเมล/LINE)</button>
-          <button class="btn" id="attReleaseOffBtn" onclick="withdrawAttStats()">🔒 ปิดการแสดงผล</button>
+          <button class="btn" id="attReleaseOffBtn" onclick="withdrawAttStats()">🔒 ปิดการแสดงผล (ตามที่เลือกด้านบน)</button>
         </div>
         <div style="font-size:11px;color:var(--text3);margin-top:8px">พนักงานเห็นเฉพาะข้อมูลของตนเอง (จำนวนครั้ง/วันลา/วันลารวมที่นับคะแนน/คะแนน Z) ในเมนู "สถิติเวลาทำงานของฉัน" · ข้อความแจ้งเตือนไม่ใส่ตัวเลขรายบุคคล</div>
       </div>
@@ -10777,9 +10777,13 @@ function getAttRelease(){ try{ const o=JSON.parse(localStorage.getItem(ATT_RELEA
 const ATT_REL_FIELD_TH={department:'ฝ่าย',division:'ส่วน',section:'แผนก',group:'กลุ่ม'};
 /* ขอบเขตการเปิด: r.mode==='select' → เห็นเฉพาะคนที่อยู่ในหน่วย (r.units=[{f,v}]) หรือรหัสใน r.emps; ไม่ใช่ select = ทุกคน */
 function attScopeAllows(r,u){
-  if(!r||!r.on||!u) return false; if(r.mode!=='select') return true;
+  if(!r||!r.on||!u) return false;
+  const inUnit=list=>(list||[]).some(x=>{ const i=BELL_CURVE_GROUP_FIELDS[x.f]; return i!=null && String(u[i]||'').trim()===x.v; });
+  if((r.exe||[]).includes(u[0])) return false;      /* ปิดรายบุคคล (#345) ชนะทุกอย่าง */
   if((r.emps||[]).includes(u[0])) return true;
-  return (r.units||[]).some(x=>{ const i=BELL_CURVE_GROUP_FIELDS[x.f]; return i!=null && String(u[i]||'').trim()===x.v; });
+  if(inUnit(r.exu)) return false;                   /* ปิดเฉพาะหน่วย (#345) */
+  if(r.mode!=='select') return true;
+  return inUnit(r.units);
 }
 function isAttReleased(cycle,code){
   const c=String(cycle||getCurrentEvalCycleYear()); const r=getAttRelease()[c]; if(!(r&&r.on)) return false;
@@ -10789,7 +10793,12 @@ function isAttReleased(cycle,code){
 function attScopeText(r){
   if(!r||r.mode!=='select') return 'ทุกคน';
   const parts=[]; (r.units||[]).forEach(x=>parts.push((ATT_REL_FIELD_TH[x.f]||x.f)+x.v)); if((r.emps||[]).length) parts.push('รายบุคคล '+r.emps.length+' คน');
-  return parts.join(', ')||'(ยังไม่เลือก)';
+  let t=parts.join(', ')||'(ยังไม่เลือก)';
+  return t;
+}
+function attExclText(r){
+  const p=[]; ((r&&r.exu)||[]).forEach(x=>p.push((ATT_REL_FIELD_TH[x.f]||x.f)+x.v)); if(((r&&r.exe)||[]).length) p.push('รายบุคคล '+r.exe.length+' คน');
+  return p.join(', ');
 }
 function mergeAttReleaseRemote(remote){
   if(!remote||typeof remote!=='object') return false; const local=getAttRelease(); let ch=false;
@@ -10837,7 +10846,7 @@ async function pushAttRelease(){
 function renderAttRelease(){
   const el=document.getElementById('attReleaseStatus'); if(!el) return;
   const adm=(typeof isAdminOrSysadmin==='function')&&isAdminOrSysadmin(); const cy=String(getCurrentEvalCycleYear()); const r=getAttRelease()[cy];
-  el.innerHTML = (r&&r.on) ? `<span class="bd b-g">● เปิดให้ดูแล้ว</span> รอบ ${escH(cy)} · ${r.at?new Date(r.at).toLocaleString('th-TH'):''}${r.by?' โดย '+escH(r.by):''}${' · เปิดให้: '+escH(attScopeText(r))}${r.n!=null?' · แจ้งล่าสุด '+Number(r.n)+' คน':''}`
+  el.innerHTML = (r&&r.on) ? `<span class="bd b-g">● เปิดให้ดูแล้ว</span> รอบ ${escH(cy)} · ${r.at?new Date(r.at).toLocaleString('th-TH'):''}${r.by?' โดย '+escH(r.by):''}${' · เปิดให้: '+escH(attScopeText(r))}${attExclText(r)?' · <span style="color:#b45309">ปิดเฉพาะ: '+escH(attExclText(r))+'</span>':''}${r.n!=null?' · แจ้งล่าสุด '+Number(r.n)+' คน':''}`
     : `<span class="bd b-y">○ ยังไม่เปิด</span> รอบ ${escH(cy)} — พนักงานยังไม่เห็นสถิติเวลาทำงานของตนเอง · ผู้มีข้อมูลเวลาแล้ว ${attReleaseRecipients().length} คน`;
   ['attReleaseBtn','attReleaseOffBtn'].forEach(id=>{ const b=document.getElementById(id); if(b) b.disabled=!adm; });
   renderAttRelScopeUi();
@@ -10863,6 +10872,11 @@ async function releaseAttStats(){
       rec={...rec,mode:'select',units,emps};
     }
   }
+  /* #345: เปิดใหม่ = เอาหน่วย/คนที่เลือกออกจากรายการ "ปิดเฉพาะ"; เปิดให้ทุกคนทั้งหมด = ล้างรายการปิดเฉพาะ */
+  if(sc.mode==='select'&&prev&&prev.on){
+    const exu=(prev.exu||[]).filter(x=>!sc.units.some(y=>y.f===x.f&&y.v===x.v)), exe=(prev.exe||[]).filter(c=>!sc.emps.includes(c));
+    if(exu.length) rec.exu=exu; if(exe.length) rec.exe=exe;
+  }
   map[cy]=rec; localStorage.setItem(ATT_RELEASE_KEY,JSON.stringify(map));
   appendAuditLog('setting','เปิดให้พนักงานดูสถิติเวลาทำงาน','รอบ '+cy,'ผู้รับ '+to.length+' คน · ขอบเขต '+attScopeText(rec));
   renderAttRelease();
@@ -10877,8 +10891,24 @@ async function releaseAttStats(){
 async function withdrawAttStats(){
   if(!isAdminOrSysadmin()){ smlToast('เฉพาะ Admin/HR','warn'); return; }
   const cy=String(getCurrentEvalCycleYear()); if(!isAttReleased(cy)){ smlToast('ยังไม่ได้เปิดให้ดูอยู่แล้ว','info'); return; }
-  if(!confirm('ปิดการแสดงสถิติเวลาทำงานของพนักงานรอบ '+cy+'? (ไม่ได้แจ้งพนักงาน)')) return;
-  const me=CURRENT_SESSION_USER; const map=getAttRelease(); map[cy]={...(map[cy]||{}),on:false,at:new Date().toISOString(),by:(me&&me[1])||''};
+  const me=CURRENT_SESSION_USER; const map=getAttRelease(); const prev=map[cy]||{}; const at=new Date().toISOString(); const by=(me&&me[1])||'';
+  const sc=readAttRelScope();
+  if(sc.mode==='select'){
+    /* #345 ปิดเฉพาะบางหน่วย/บางคน: ดึงออกจากรายการเปิด + บันทึกเป็น "ปิดเฉพาะ" (ชนะแม้คนนั้นอยู่ในหน่วยที่เปิดทั้งหมด) */
+    if(!sc.units.length&&!sc.emps.length){ smlToast('เลือกหน่วยงานหรือบุคคลที่จะปิดก่อน (หรือเปลี่ยนเป็น "พนักงานทุกคน" เพื่อปิดทั้งรอบ)','warn'); return; }
+    const n=MASTER_USERS.filter(u=>attScopeAllows(prev,u)&&!attScopeAllows({...prev,exu:[...(prev.exu||[]),...sc.units],exe:[...(prev.exe||[]),...sc.emps],emps:(prev.emps||[]).filter(c=>!sc.emps.includes(c))},u)).length;
+    if(!confirm(`ปิดการแสดงสถิติเวลาทำงานเฉพาะ ${attScopeText(sc)} (รอบ ${cy})\nจะมีพนักงาน ${n} คนที่ไม่เห็นเมนูนี้อีก (ไม่ได้แจ้งพนักงาน)\n\nยืนยัน?`)) return;
+    const units=(prev.units||[]).filter(x=>!sc.units.some(y=>y.f===x.f&&y.v===x.v)), emps=(prev.emps||[]).filter(c=>!sc.emps.includes(c));
+    const exu=[...(prev.exu||[])]; sc.units.forEach(x=>{ if(!exu.some(y=>y.f===x.f&&y.v===x.v)) exu.push(x); });
+    const exe=[...new Set([...(prev.exe||[]),...sc.emps])];
+    const rec={...prev,on:true,at,by,units,emps,exu,exe};
+    if(rec.mode==='select'&&!units.length&&!emps.length){ rec.on=false; }  /* ไม่เหลือใครให้เห็น = ปิดทั้งรอบ */
+    map[cy]=rec; localStorage.setItem(ATT_RELEASE_KEY,JSON.stringify(map));
+    appendAuditLog('setting','ปิดการแสดงสถิติเวลาทำงานเฉพาะบางกลุ่ม','รอบ '+cy,'ปิด '+attScopeText(sc)+' · '+n+' คน');
+    renderAttRelease(); const ok=await pushAttRelease(); smlToast('ปิดเฉพาะกลุ่มที่เลือกแล้ว ('+n+' คน)'+(ok?'':' (เฉพาะเครื่องนี้)'),ok?'ok':'warn'); return;
+  }
+  if(!confirm('ปิดการแสดงสถิติเวลาทำงานของพนักงาน "ทุกคน" รอบ '+cy+'? (ไม่ได้แจ้งพนักงาน)')) return;
+  map[cy]={...prev,on:false,at,by};
   localStorage.setItem(ATT_RELEASE_KEY,JSON.stringify(map)); appendAuditLog('setting','ปิดการแสดงสถิติเวลาทำงานให้พนักงาน','รอบ '+cy,'');
   renderAttRelease(); const ok=await pushAttRelease(); smlToast('ปิดการแสดงแล้ว'+(ok?'':' (เฉพาะเครื่องนี้)'),ok?'ok':'warn');
 }
