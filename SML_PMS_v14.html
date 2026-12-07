@@ -6143,7 +6143,9 @@ function leaveCountedDays(att){
 }
 function zTableValue(key, days){
   const t = Z_TABLE[key] || Z_TABLE.emp;
-  const d = Math.max(0, Math.min(30, Number(days)||0));
+  /* #362: วันลารวมเกิน 30 วัน (ตารางเกณฑ์มีถึงวันที่ 30) = 0 คะแนน — เดิมถูกตัดเพดานที่ 30 วันแล้วได้คะแนนวันที่ 30 (1.25) */
+  if((Number(days)||0) > 30) return 0;
+  const d = Math.max(0, Number(days)||0);
   const lo = Math.floor(d), hi = Math.min(30, Math.ceil(d)), f = d - lo;
   return Math.round(((t[lo]??0)*(1-f) + (t[hi]??0)*f)*1000)/1000;
 }
@@ -6151,7 +6153,7 @@ function computeZDays(att){
   const lateEarly = (att.lateCount||0) + (att.earlyCount||0);
   const lateDays = Math.floor(lateEarly/8);
   const raw = leaveCountedDays(att) + (att.absentDay||0)*3 + lateDays;
-  return Math.min(30, Math.round(raw*1000)/1000);
+  return Math.round(raw*1000)/1000; /* #362: ไม่ตัดเพดาน 30 วันแล้ว (เกิน 30 = คะแนน Z 0) */
 }
 /* #229: ตัวช่วยเดียวสำหรับ "รายละเอียดเวลาทำงาน" ของพนักงานหนึ่งคน ใช้ร่วมกันทุก export และแบนเนอร์ Calibration
    hasRecord=false เมื่อไม่มีแถวจริงใน ATTENDANCE — getAttendanceFor() จะคืนค่าตัวอย่าง (DEFAULT_ATTENDANCE) ซึ่ง
