@@ -8622,7 +8622,17 @@ function onEvalCodeGateChange(){
   if(evalPosEl){ evalPosEl.value = emp[7] || ''; evalPosEl.readOnly = true; }
   const evalDeptEl = document.getElementById('evalDept');
   if(evalDeptEl){ evalDeptEl.value = [emp[4],emp[5],emp[6]].filter(Boolean).join(' — '); evalDeptEl.readOnly = true; }
-  const assigned = getAssignedEvalLevel(emp);
+  let assigned = getAssignedEvalLevel(emp);
+  /* #363 — Admin/HR ที่เปิดดูพนักงานซึ่งยังไม่ได้กำหนดระดับแบบฟอร์ม: เดิมขึ้นแค่คำเตือนและไม่เปิดฟอร์มเลย
+     (Admin จึงเห็น "ไม่มีอะไร"). ให้ Admin ดูได้ — ใช้ระดับของใบประเมินที่มีอยู่ในรอบนี้ก่อน ไม่มีค่อยเดาจากตำแหน่ง
+     (พนักงานทั่วไปยังไม่ถูกเดา ตาม #23) */
+  let adminFallbackNote='';
+  if(!assigned && isAdminViewer){
+    const cycA = (typeof getCurrentEvalCycleYear==='function') ? getCurrentEvalCycleYear() : '2569';
+    const dA = (typeof findCurrentCycleDraft==='function') ? findCurrentCycleDraft(getDrafts(), code, cycA) : null;
+    assigned = (dA && dA[3]) || inferLevelFromPosition(emp[7]);
+    adminFallbackNote = dA ? ' (ใช้ระดับของใบประเมินที่บันทึกไว้)' : ' (เดาจากตำแหน่ง — ยังไม่ได้กำหนดระดับให้พนักงานคนนี้)';
+  }
   if(assigned){
     setEvalLevel(assigned);
     if(evalCodeEl) evalCodeEl.value = code;
@@ -8646,7 +8656,7 @@ function onEvalCodeGateChange(){
       const cyc2 = (typeof getCurrentEvalCycleYear==='function') ? getCurrentEvalCycleYear() : '2569';
       prevBox.innerHTML = (typeof buildPrevCommentsHtml==='function') ? buildPrevCommentsHtml(code, cyc2) : '';
     }
-    if(note){ note.textContent = `✅ แบบฟอร์มของ ${emp[1]} ที่ Admin กำหนดไว้: ${LEVEL_CONFIG[assigned].label}`; note.style.color = '#16a34a'; }
+    if(note){ note.textContent = adminFallbackNote ? `👁️ Admin ดูแบบฟอร์มของ ${emp[1]}: ${LEVEL_CONFIG[assigned].label}${adminFallbackNote}` : `✅ แบบฟอร์มของ ${emp[1]} ที่ Admin กำหนดไว้: ${LEVEL_CONFIG[assigned].label}`; note.style.color = adminFallbackNote ? '#b45309' : '#16a34a'; }
   } else if(note){
     note.textContent = `⚠️ ยังไม่ได้กำหนดแบบฟอร์มประเมินสำหรับ ${emp[1]} — ติดต่อ Admin ระบบ/Admin HR ให้กำหนดที่หน้า "ผู้ใช้ & สิทธิ์" ก่อน`;
     note.style.color = '#b45309';
