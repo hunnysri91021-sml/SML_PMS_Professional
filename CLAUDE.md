@@ -9061,6 +9061,8 @@ touches employee/attendance/evaluation data.
 
 358. **รายงาน "ปรับเงินเดือนตามผลประเมิน" (หน้า "รายงาน & Export", Admin/HR ตั้งค่า).** 21 คอลัมน์ตามแบบฟอร์มขึ้นเงินเดือน (ลำดับ รหัส ชื่อ ตำแหน่ง หน่วยงาน ฝ่าย วันเริ่มงาน อายุงาน ปี/เดือน · เงินเดือน · คะแนนดิบ/คะแนน(1) · วันลา วัน/ชม. · คะแนน(2) · รวม(3) · เกรด · % · อัตราขึ้น · เงินเดือนตามเกรด · ตามเงื่อนไขประกาศ) หัวสามแถว; **ระบบไม่เก็บเงินเดือน (#14)** จึงคอลัมน์ J ว่างและคอลัมน์ S/T เป็นสูตร Excel (`=IF(J="","",ROUND(J*N(R)/100,2))`, `=J+S`) ที่คำนวณเมื่อ HR กรอกเงินเดือน; "ตามเงื่อนไขประกาศ" ว่างให้ HR. อายุงานคำนวณ ณ วันที่เลือก (`raiseTenure`, ปี พ.ศ. จาก u[14]); คะแนนดิบ = ผลรวม d[4..17]; วันลา = กิจ+ป่วย (วัน/ชม. ดิบ); เกรดผ่าน `getReportData` (ซ่อนเกรดชั่วคราวตาม #213). ตาราง % ต่อเกรด A–E เก็บใน `smlPmsRaisePct` และ sync ผ่าน FormWeights แถว `__raisepct__` (`applyRaisePctRows` ใน `ms365SyncFormWeights`, ใหม่กว่าชนะ #316) — เฉพาะ Admin/sysadmin แก้และ export ได้. ไม่ต้อง redeploy Worker. ทดสอบ: `tests/raise-report.test.js`.
 
+359. **GitHub Actions เตือน Node.js 20 เลิกใช้ — `.github/workflows/gh-pages.yml` อัปเป็นรุ่นที่รัน Node.js 24.** ตรวจ `action.yml` ของแต่ละ tag จริงก่อนแก้ (ไม่เดาเลข): `checkout@v5`, `configure-pages@v6`, `deploy-pages@v5` เป็น `node24`; `upload-pages-artifact@v5` เป็น composite ที่เรียก `upload-artifact@v7` (v4/v5 ยัง node20 จึงไม่ใช้ v3/v4). ไม่กระทบโค้ดเว็บ/ข้อมูล — กระทบเฉพาะขั้นตอน deploy; ถ้า deploy ล้มให้ดูหน้า Actions แล้วถอยเลขเวอร์ชัน.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:
