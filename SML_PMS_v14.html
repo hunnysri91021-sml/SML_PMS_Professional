@@ -2926,6 +2926,12 @@ img,svg,canvas{max-width:100%}
       <input id="adSearch" placeholder="ค้นหารหัส/ชื่อ" oninput="renderAllDrafts()" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px">
       <select id="adCycle" onchange="renderAllDrafts()" style="padding:7px"></select>
       <select id="adStatus" onchange="renderAllDrafts()" style="padding:7px"></select>
+      <select id="adDept" onchange="renderAllDrafts()" style="padding:7px" title="ฝ่าย"></select>
+      <select id="adDiv" onchange="renderAllDrafts()" style="padding:7px" title="ส่วน"></select>
+      <select id="adSec" onchange="renderAllDrafts()" style="padding:7px" title="แผนก"></select>
+      <select id="adGrp" onchange="renderAllDrafts()" style="padding:7px" title="กลุ่มงาน"></select>
+      <select id="adLvl" onchange="renderAllDrafts()" style="padding:7px" title="ระดับแบบฟอร์ม"></select>
+      <button class="btn" onclick="adClearFilters()">↩️ ล้างตัวกรอง</button>
       <span id="adCount" style="font-size:12px;color:#64748b"></span></div>
       <div style="overflow-x:auto;margin-top:10px"><table class="tbl"><thead><tr><th>รหัส</th><th>ชื่อ-สกุล</th><th>ฝ่าย</th><th>รอบ</th><th>ระดับ</th><th>สถานะ</th><th>Y</th><th>Z</th><th>X</th><th></th></tr></thead><tbody id="adRows"></tbody></table></div></div>
   </section>
@@ -16726,7 +16732,14 @@ const CYCLE_PARTICIPANT_STATUS_TH = {
   CalibChecked:'HR ตรวจสอบแล้ว — รอ MD/AMD อนุมัติ',
   Approved:'<b style="color:#16a34a">อนุมัติเสร็จสิ้น</b>'
 };
+const AD_ORG=[['adDept',6,'ฝ่าย'],['adDiv',5,'ส่วน'],['adSec',4,'แผนก'],['adGrp',3,'กลุ่มงาน']];
+function adOrgOk(u){
+  for(const [id,idx] of AD_ORG){ const v=document.getElementById(id)?.value||''; if(v && (!u || String(u[idx]||'').trim()!==v)) return false; }
+  return true;
+}
+function adClearFilters(){ ['adSearch','adCycle','adStatus','adDept','adDiv','adSec','adGrp','adLvl'].forEach(id=>{const e=document.getElementById(id); if(e) e.value='';}); renderAllDrafts(); }
 function adRows(){
+  const lvF=document.getElementById('adLvl')?.value||'';
   const q=(document.getElementById('adSearch')?.value||'').trim().toLowerCase();
   const cy=document.getElementById('adCycle')?.value||'';
   const st=document.getElementById('adStatus')?.value||'';
@@ -16739,13 +16752,16 @@ function adRows(){
     if(cy && String(d[2])!==cy) return;
     if(st && st!=='__none__' && d[d.length-1]!==st) return;
     if(st==='__none__') return;
+    if(!adOrgOk(u)) return;
+    if(lvF && d[3]!==lvF) return;
     out.push({d,u});
   });
   /* คนที่ยังไม่มีใบประเมินในรอบที่เลือก (ค่าเริ่มต้น = รอบปัจจุบัน) — เดิมหน้านี้แสดงเฉพาะคนที่มีใบ จึงดูเหมือนคนอื่น "หายไป" */
   const cyc = cy || ((typeof getCurrentEvalCycleYear==='function')?getCurrentEvalCycleYear():'');
-  if(!st || st==='__none__'){
+  if((!st || st==='__none__') && !lvF){
     const have=new Set(drafts.filter(d=>String(d[2])===String(cyc)).map(d=>d[0]));
     MASTER_USERS.filter(u=>u[12]==='active' && !have.has(u[0])).forEach(u=>{
+      if(!adOrgOk(u)) return;
       if(q && !(String(u[0]).toLowerCase().includes(q)||String(u[1]).toLowerCase().includes(q))) return;
       out.push({d:null,u,cyc});
     });
@@ -16762,6 +16778,17 @@ function renderAllDrafts(){
   cySel.innerHTML='<option value="">รอบปัจจุบัน/ทุกรอบ</option>'+cys.map(c=>`<option value="${escH(c)}">${escH(c)}</option>`).join('');
   stSel.innerHTML='<option value="">ทุกสถานะ (รวมยังไม่มีใบ)</option><option value="__none__">⚪ ยังไม่มีใบประเมิน</option>'+EVAL_STATUS_ORDER.concat(['SelfSubmitted'].filter(x=>!EVAL_STATUS_ORDER.includes(x))).map(x=>`<option value="${x}">${x}</option>`).join('');
   cySel.value=cyV; stSel.value=stV;
+  /* ตัวกรององค์กร: ตัวเลือกมาจากข้อมูลพนักงานจริง และแคบลงตามช่องอื่นที่เลือก (#3/#240) */
+  const act=MASTER_USERS.filter(u=>u[12]==='active');
+  AD_ORG.forEach(([id,idx,label])=>{
+    const el=document.getElementById(id); if(!el) return; const cur=el.value;
+    const pool=act.filter(u=>AD_ORG.every(([id2,idx2])=>id2===id||!(document.getElementById(id2)?.value)||String(u[idx2]||'').trim()===document.getElementById(id2).value));
+    const m=new Map(); pool.forEach(u=>{const v=String(u[idx]||'').trim(); if(v) m.set(v,(m.get(v)||0)+1);});
+    el.innerHTML=`<option value="">ทุก${label}</option>`+[...m.entries()].sort((a,b)=>a[0].localeCompare(b[0],'th')).map(([v,n])=>`<option value="${escH(v)}">${escH(v)} (${n})</option>`).join('');
+    el.value=m.has(cur)?cur:'';
+  });
+  const lvEl=document.getElementById('adLvl');
+  if(lvEl){ const cur=lvEl.value; lvEl.innerHTML='<option value="">ทุกระดับแบบฟอร์ม</option>'+(typeof LV_KEYS!=='undefined'?LV_KEYS:['op','of','ldr','mgr']).map(k=>`<option value="${k}">${escH((LEVEL_CONFIG[k]&&LEVEL_CONFIG[k].label)||k)}</option>`).join(''); lvEl.value=cur; }
   const rows=adRows();
   const noneN=rows.filter(r=>!r.d).length;
   document.getElementById('adCount').textContent=`แสดง ${rows.length} คน (มีใบ ${rows.length-noneN} · ยังไม่มีใบ ${noneN}) · ใบทั้งหมดในเครื่อง ${all.length}`;
