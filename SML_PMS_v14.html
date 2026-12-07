@@ -7909,7 +7909,7 @@ function openM(id){
 }
 
 function thaiDateToIso(str){
-  const m = String(str||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const m = String(fixThaiDateYear(str)||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if(!m) return '';
   const [,d,mo,y] = m;
   const ceYear = Number(y) - 543;
@@ -11393,6 +11393,15 @@ const EXCEL_EMPLOYEE_COLS = ['id','name','role','group','section','division','de
    "41519" แทนที่จะเป็น "2/9/2556") — แก้โดยตรวจว่าค่าที่อ่านได้เป็นตัวเลขล้วนหรือไม่ ถ้าใช่ให้แปลง
    เป็นวันที่จริงก่อน (Excel epoch = 1899-12-30, serial 25569 = 1970-01-01 ตาม Unix epoch) แล้วจัด
    รูปแบบ D/M/YYYY(พ.ศ.) ให้ตรงกับรูปแบบที่ thaiDateToIso()/ที่อื่นในไฟล์นี้คาดหวังอยู่แล้ว */
+/* #361: ปีของวันที่ใน Excel บางเซลล์เพี้ยน (เช่น 1/9/3644, 1/4/4730 — ค่าจริง พ.ศ. 2558) เพราะปฏิทินพุทธ/ค.ศ.
+   ถูกบวก 543 ซ้ำใน Excel ต้นทาง. วันเริ่มงานจริงไม่มีทางเกิน พ.ศ. 2600 จึงลบทีละ 543 จนอยู่ในช่วงปกติ (เฉพาะรูปแบบ ว/ด/ปปปป) */
+function fixThaiDateYear(str){
+  const m=String(str==null?'':str).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if(!m) return str;
+  let y=+m[3]; if(y<=2600) return str;
+  while(y>2600) y-=543;
+  return m[1]+'/'+m[2]+'/'+y;
+}
 function excelSerialDateToThaiString(raw){
   const s = String(raw||'').trim();
   if(!/^\d+(\.\d+)?$/.test(s)) return null;
@@ -11401,7 +11410,7 @@ function excelSerialDateToThaiString(raw){
   const utcDays = Math.floor(num - 25569);
   const d = new Date(utcDays*86400*1000);
   if(isNaN(d.getTime())) return null;
-  return `${d.getUTCDate()}/${d.getUTCMonth()+1}/${d.getUTCFullYear()+543}`;
+  return fixThaiDateYear(`${d.getUTCDate()}/${d.getUTCMonth()+1}/${d.getUTCFullYear()+543}`);
 }
 function normalizeMs365Employee(row){
   const g = key => {
@@ -11417,7 +11426,7 @@ function normalizeMs365Employee(row){
     g('id'), g('name'), role, g('group'), g('section'), g('division'), g('department'), g('position'), g('grade'),
     g('l1'), g('l2'), g('approver'), status,
     g('lastLogin') || new Date().toLocaleString('th-TH'),
-    excelSerialDateToThaiString(g('startDate')) || g('startDate') || '—',
+    excelSerialDateToThaiString(g('startDate')) || fixThaiDateYear(g('startDate')) || '—',
     g('email'),
     ['high','medium','low'].includes(g('potential').toLowerCase()) ? g('potential').toLowerCase() : ''
   ];
@@ -14171,7 +14180,7 @@ function renderRaiseReportModal(){
   box.innerHTML=['A','B','C','D','E'].map(g=>'<div style="text-align:center"><div style="font-weight:700;font-size:12px">เกรด '+g+'</div><input type="number" step="0.01" min="0" id="rr_pct_'+g+'" value="'+p[g]+'" '+(adm?'':'disabled')+' style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;text-align:center"></div>').join('');
 }
 function raiseTenure(startTh, asOfIso){
-  const m=String(startTh||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const m=String(fixThaiDateYear(startTh)||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   const a=String(asOfIso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if(!m||!a) return {y:'',m:''};
   const sy=+m[3]-543, sm=+m[2], sd=+m[1];
@@ -14195,7 +14204,7 @@ function buildRaiseReport(asOfIso, pct){
     const days=a?((+a.personalDay||0)+(+a.sickDay||0)):'';
     const hrs=a?((+a.personalHr||0)+(+a.sickHr||0)):'';
     const t=raiseTenure(u[14], asOfIso), n=4+i;
-    return [i+1,r.code,r.name,u[7]||'',u[4]||'',u[6]||'',u[14]||'',t.y,t.m,'',raw,Y,days,hrs,Z,X,grade,(grade&&pct[grade]!==undefined)?pct[grade]:'',
+    return [i+1,r.code,r.name,u[7]||'',u[4]||'',u[6]||'',fixThaiDateYear(u[14])||'',t.y,t.m,'',raw,Y,days,hrs,Z,X,grade,(grade&&pct[grade]!==undefined)?pct[grade]:'',
       '=IF(J'+n+'="","",ROUND(J'+n+'*N(R'+n+')/100,2))','=IF(J'+n+'="","",J'+n+'+S'+n+')',''];
   });
   return {head1, rows:[head2,head3,...data], n:data.length};
@@ -17989,7 +17998,7 @@ function parseEmployeeImportRow(cells){
   const status = EMPLOYEE_IMPORT_VALID_STATUS.includes(statusRaw) ? statusRaw : '';
   return {
     code:g(0), name:g(1), roleRaw, role, group:g(3), section:g(4), division:g(5), department:g(6),
-    position:g(7), startDate: (typeof excelSerialDateToThaiString==='function' && excelSerialDateToThaiString(g(8))) || g(8), email:g(9), grade:g(10), l1:g(11), l2:g(12), gm:g(13),
+    position:g(7), startDate: (typeof excelSerialDateToThaiString==='function' && excelSerialDateToThaiString(g(8))) || fixThaiDateYear(g(8)), email:g(9), grade:g(10), l1:g(11), l2:g(12), gm:g(13),
     approver:g(14), statusRaw, status, potential:g(16)
   };
 }

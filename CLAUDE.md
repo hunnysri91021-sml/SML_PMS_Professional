@@ -9065,6 +9065,8 @@ touches employee/attendance/evaluation data.
 
 360. **ทุก Export ที่เรียก `downloadCsv()` ตอนนี้ได้ไฟล์ .xlsx จริง (เส้นตารางครบ หัวตารางสีน้ำเงินเข้ม ตรึงหัว ความกว้างคอลัมน์อัตโนมัติ) — เดิมเป็น CSV ที่จัดรูปแบบไม่ได้.** `buildXlsxBlob()` สร้าง OOXML + zip (แบบ store, `_xlsxZip`) เองในไฟล์เดียว ไม่พึ่งไลบรารี; ลายเซ็น `downloadCsv(filename,headers,rows[,opts])` ไม่เปลี่ยน (เทสต์ที่ mock ยังใช้ได้) นามสกุล .csv ถูกเปลี่ยนเป็น .xlsx, สร้างไม่ได้ = ถอยกลับเป็น CSV. ตัวเลข (JS number) เป็นเซลล์ตัวเลข, ข้อความ (เช่น รหัส "00123") คงเป็นข้อความ, สตริงที่ขึ้นต้น `=` ในแถวข้อมูลเป็นสูตร Excel จริง. opts: `titleRow` (แถวแรกเป็นหัวเรื่องไม่มีเส้น), `headRows` (แถวใน rows ที่เป็นหัวตารางเพิ่ม), `merges`, `sheet`. รายงานปรับเงินเดือน (#358) ใช้ titleRow + merge หัวสองชั้น. ทดสอบ: `tests/xlsx-export.test.js` (อ่านกลับด้วย openpyxl).
 
+361. **วันเริ่มงานในรายงาน/หน้าเว็บขึ้นปีเพี้ยน (เช่น 1/9/3644, 1/4/4730 แทน 1/9/2558) — ปีในเซลล์วันที่ของ Excel ต้นทางถูกบวก 543 ซ้ำ (ซ้ำ #78 แต่คนละอาการ).** `fixThaiDateYear(str)` ลบทีละ 543 จนปีไม่เกิน พ.ศ. 2600 (วันเริ่มงานจริงไม่มีทางเกินนี้; เฉพาะรูปแบบ ว/ด/ปปปป) ใช้ที่: `excelSerialDateToThaiString`, `normalizeMs365Employee` (ทั้งสองจุดอ่าน startDate), `thaiDateToIso`, `raiseTenure`, คอลัมน์วันเริ่มงานของรายงานปรับเงินเดือน (แก้ข้อมูลที่ค้างในเครื่องอยู่แล้วด้วย). **ข้อมูลใน Excel ยังผิดอยู่** — เว็บแค่แสดง/คำนวณให้ถูก ถ้าต้องการแก้ที่ต้นทางให้ HR ตรวจคอลัมน์วันเริ่มงานของตาราง Employees (ตั้งเป็น Text หรือพิมพ์ ค.ศ. ให้ตรง). ทดสอบ: `tests/thai-year-fix.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:
