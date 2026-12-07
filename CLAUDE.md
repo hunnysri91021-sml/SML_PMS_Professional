@@ -9063,6 +9063,8 @@ touches employee/attendance/evaluation data.
 
 359. **GitHub Actions เตือน Node.js 20 เลิกใช้ — `.github/workflows/gh-pages.yml` อัปเป็นรุ่นที่รัน Node.js 24.** ตรวจ `action.yml` ของแต่ละ tag จริงก่อนแก้ (ไม่เดาเลข): `checkout@v5`, `configure-pages@v6`, `deploy-pages@v5` เป็น `node24`; `upload-pages-artifact@v5` เป็น composite ที่เรียก `upload-artifact@v7` (v4/v5 ยัง node20 จึงไม่ใช้ v3/v4). ไม่กระทบโค้ดเว็บ/ข้อมูล — กระทบเฉพาะขั้นตอน deploy; ถ้า deploy ล้มให้ดูหน้า Actions แล้วถอยเลขเวอร์ชัน.
 
+360. **ทุก Export ที่เรียก `downloadCsv()` ตอนนี้ได้ไฟล์ .xlsx จริง (เส้นตารางครบ หัวตารางสีน้ำเงินเข้ม ตรึงหัว ความกว้างคอลัมน์อัตโนมัติ) — เดิมเป็น CSV ที่จัดรูปแบบไม่ได้.** `buildXlsxBlob()` สร้าง OOXML + zip (แบบ store, `_xlsxZip`) เองในไฟล์เดียว ไม่พึ่งไลบรารี; ลายเซ็น `downloadCsv(filename,headers,rows[,opts])` ไม่เปลี่ยน (เทสต์ที่ mock ยังใช้ได้) นามสกุล .csv ถูกเปลี่ยนเป็น .xlsx, สร้างไม่ได้ = ถอยกลับเป็น CSV. ตัวเลข (JS number) เป็นเซลล์ตัวเลข, ข้อความ (เช่น รหัส "00123") คงเป็นข้อความ, สตริงที่ขึ้นต้น `=` ในแถวข้อมูลเป็นสูตร Excel จริง. opts: `titleRow` (แถวแรกเป็นหัวเรื่องไม่มีเส้น), `headRows` (แถวใน rows ที่เป็นหัวตารางเพิ่ม), `merges`, `sheet`. รายงานปรับเงินเดือน (#358) ใช้ titleRow + merge หัวสองชั้น. ทดสอบ: `tests/xlsx-export.test.js` (อ่านกลับด้วย openpyxl).
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:

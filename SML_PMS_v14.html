@@ -14036,10 +14036,102 @@ function exportAuditLog(){
 }
 
 /* ====== รายงาน & Export — คำนวณ/ export จากข้อมูลจริงเท่านั้น (MASTER_USERS + คิวผลประเมิน) ====== */
-function downloadCsv(filename, headers, rows){
-  const csv='﻿'+[headers,...rows].map(r=>r.map(v=>`"${String(v==null?'':v).replace(/"/g,'""')}"`).join(',')).join('\r\n');
-  const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
-  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename;
+/* #360: ทุก Export ที่เรียก downloadCsv() ตอนนี้ได้ไฟล์ .xlsx จริง (เส้นตารางครบ หัวตารางสีเข้ม ตรึงหัว
+   ปรับความกว้างคอลัมน์อัตโนมัติ; ตัวเลขเป็นตัวเลข, ข้อความที่ขึ้นต้น "=" เป็นสูตร Excel). ลายเซ็นฟังก์ชันเดิม
+   (filename, headers, rows) ไม่เปลี่ยน — opts เป็นทางเลือก: {titleRow:true แถวแรกเป็นแถวหัวเรื่องไม่มีเส้น,
+   headRows:n จำนวนแถว "ใน rows" ที่เป็นหัวตารางเพิ่ม, merges:['A2:A3',...], sheet:'ชื่อชีต'}.
+   สร้าง zip (แบบ store) เองในไฟล์เดียว ไม่พึ่งไลบรารี; ถ้าสร้างไม่ได้ถอยกลับเป็น CSV เดิม */
+const _XLSX_CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function _xlsxCrc(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=_XLSX_CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function _xlsxZip(files){
+  const enc=new TextEncoder(); const parts=[]; const cen=[]; let off=0;
+  const u16=n=>[n&255,(n>>8)&255], u32=n=>[n&255,(n>>8)&255,(n>>16)&255,(n>>>24)&255];
+  files.forEach(f=>{
+    const name=enc.encode(f.name), data=enc.encode(f.data), crc=_xlsxCrc(data);
+    const lh=new Uint8Array([0x50,0x4b,3,4,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0)]);
+    parts.push(lh,name,data);
+    cen.push({name,crc,len:data.length,off});
+    off+=lh.length+name.length+data.length;
+  });
+  let cdSize=0; const cds=[];
+  cen.forEach(c=>{
+    const h=new Uint8Array([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(c.crc),...u32(c.len),...u32(c.len),...u16(c.name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(c.off)]);
+    cds.push(h,c.name); cdSize+=h.length+c.name.length;
+  });
+  const end=new Uint8Array([0x50,0x4b,5,6,...u16(0),...u16(0),...u16(cen.length),...u16(cen.length),...u32(cdSize),...u32(off),...u16(0)]);
+  return new Blob([...parts,...cds,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function _xlsxCol(i){let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;}
+function _xlsxEsc(v){return String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function buildXlsxBlob(headers, rows, opts){
+  opts=opts||{};
+  const all=[headers,...rows]; const nCols=Math.max(...all.map(r=>r.length),1);
+  const titleRow=!!opts.titleRow; const headCount=titleRow?(1+(opts.headRows||0)):(1+(opts.headRows||0));
+  const widths=[];
+  for(let c=0;c<nCols;c++){
+    let mx=0; for(let r=0;r<Math.min(all.length,300);r++){
+      if(titleRow&&r===0) continue;
+      const v=all[r][c]; if(v==null) continue; const str=String(v);
+      if(str.charAt(0)==='=') { mx=Math.max(mx,14); continue; }
+      mx=Math.max(mx,Math.min(str.length,60)); }
+    widths.push(Math.min(42,Math.max(8,Math.round(mx*1.15+2))));
+  }
+  let sd='';
+  all.forEach((r,ri)=>{
+    const isTitle=titleRow&&ri===0, isHead=!isTitle&&ri<headCount;
+    sd+='<row r="'+(ri+1)+'"'+(isHead?' ht="32" customHeight="1"':'')+'>';
+    for(let c=0;c<nCols;c++){
+      const v=r[c]; const ref=_xlsxCol(c)+(ri+1);
+      let st=isTitle?5:(isHead?1:2);
+      if(v==null||v===''){ sd+='<c r="'+ref+'" s="'+st+'"/>'; continue; }
+      if(typeof v==='number'&&isFinite(v)){ sd+='<c r="'+ref+'" s="'+(isHead||isTitle?st:3)+'"><v>'+v+'</v></c>'; continue; }
+      const str=String(v);
+      if(!isHead&&!isTitle&&str.charAt(0)==='='&&str.length>1){ sd+='<c r="'+ref+'" s="6"><f>'+_xlsxEsc(str.slice(1))+'</f></c>'; continue; }
+      sd+='<c r="'+ref+'" s="'+st+'" t="inlineStr"><is><t xml:space="preserve">'+_xlsxEsc(str)+'</t></is></c>';
+    }
+    sd+='</row>';
+  });
+  const merges=(opts.merges||[]);
+  const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="'+headCount+'" topLeftCell="A'+(headCount+1)+'" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>'
+    +widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>'+sd+'</sheetData>'
+    +(merges.length?'<mergeCells count="'+merges.length+'">'+merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells>':'')
+    +'<pageMargins left="0.4" right="0.4" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToHeight="0"/></worksheet>';
+  const bd='<border><left style="thin"><color rgb="FF7F7F7F"/></left><right style="thin"><color rgb="FF7F7F7F"/></right><top style="thin"><color rgb="FF7F7F7F"/></top><bottom style="thin"><color rgb="FF7F7F7F"/></bottom><diagonal/></border>';
+  const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>'
+    +'<fonts count="3"><font><sz val="11"/><name val="Tahoma"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Tahoma"/></font><font><b/><sz val="12"/><name val="Tahoma"/></font></fonts>'
+    +'<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F4E79"/><bgColor indexed="64"/></patternFill></fill></fills>'
+    +'<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'+bd+'</borders>'
+    +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    +'<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    +'<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+    +'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>'
+    +'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
+    +'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    +'<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>'
+    +'<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
+    +'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const sheetName=_xlsxEsc(String(opts.sheet||'Report').replace(/[\\\/\?\*\[\]:]/g,' ').slice(0,31)||'Report');
+  return _xlsxZip([
+    {name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+    {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {name:'xl/workbook.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+sheetName+'" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'},
+    {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {name:'xl/styles.xml',data:styles},
+    {name:'xl/worksheets/sheet1.xml',data:xml}
+  ]);
+}
+function downloadCsv(filename, headers, rows, opts){
+  opts=opts||{};
+  let blob, fname=filename;
+  try{
+    blob=buildXlsxBlob(headers,rows,Object.assign({sheet:String(filename).replace(/_\d{8,}.*$/,'').replace(/\.(csv|xlsx)$/i,'')},opts));
+    fname=String(filename).replace(/\.csv$/i,'.xlsx');
+    if(!/\.xlsx$/i.test(fname)) fname+='.xlsx';
+  }catch(e){
+    const csv='﻿'+[headers,...rows].map(r=>r.map(v=>`"${String(v==null?'':v).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+    blob=new Blob([csv],{type:'text/csv;charset=utf-8'}); fname=filename;
+  }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=fname;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
@@ -14120,7 +14212,8 @@ function exportRaiseReport(){
   }
   const asof=(document.getElementById('rr_asof')||{}).value||new Date().toISOString().slice(0,10);
   const rep=buildRaiseReport(asof,pct);
-  downloadCsv('รายงานปรับเงินเดือนตามผลประเมิน_'+Date.now()+'.csv', rep.head1, rep.rows);
+  downloadCsv('รายงานปรับเงินเดือนตามผลประเมิน_'+Date.now()+'.csv', rep.head1, rep.rows, {titleRow:true, headRows:2, sheet:'ปรับเงินเดือน',
+    merges:['H2:I2','K2:L2','M2:N2','A2:A3','B2:B3','C2:C3','D2:D3','E2:E3','F2:F3','G2:G3','J2:J3','O2:O3','P2:P3','Q2:Q3','R2:R3','S2:S3','T2:T3','U2:U3']});
   appendAuditLog('export','Export','รายงานปรับเงินเดือนตามผลประเมิน',rep.n+' คน');
   closeM(); smlToast('Export รายงานปรับเงินเดือนแล้ว ('+rep.n+' คน)','ok');
 }
