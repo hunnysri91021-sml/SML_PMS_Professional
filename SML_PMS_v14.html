@@ -16730,14 +16730,27 @@ function adRows(){
   const q=(document.getElementById('adSearch')?.value||'').trim().toLowerCase();
   const cy=document.getElementById('adCycle')?.value||'';
   const st=document.getElementById('adStatus')?.value||'';
-  return getDrafts().filter(d=>{
+  const drafts=getDrafts();
+  const out=[];
+  drafts.forEach(d=>{
     const u=MASTER_USERS.find(x=>x[0]===d[0]);
     const nm=u?u[1]:(d[1]||'');
-    if(q && !(String(d[0]).toLowerCase().includes(q)||String(nm).toLowerCase().includes(q))) return false;
-    if(cy && String(d[2])!==cy) return false;
-    if(st && d[d.length-1]!==st) return false;
-    return true;
-  }).map(d=>({d,u:MASTER_USERS.find(x=>x[0]===d[0])}));
+    if(q && !(String(d[0]).toLowerCase().includes(q)||String(nm).toLowerCase().includes(q))) return;
+    if(cy && String(d[2])!==cy) return;
+    if(st && st!=='__none__' && d[d.length-1]!==st) return;
+    if(st==='__none__') return;
+    out.push({d,u});
+  });
+  /* คนที่ยังไม่มีใบประเมินในรอบที่เลือก (ค่าเริ่มต้น = รอบปัจจุบัน) — เดิมหน้านี้แสดงเฉพาะคนที่มีใบ จึงดูเหมือนคนอื่น "หายไป" */
+  const cyc = cy || ((typeof getCurrentEvalCycleYear==='function')?getCurrentEvalCycleYear():'');
+  if(!st || st==='__none__'){
+    const have=new Set(drafts.filter(d=>String(d[2])===String(cyc)).map(d=>d[0]));
+    MASTER_USERS.filter(u=>u[12]==='active' && !have.has(u[0])).forEach(u=>{
+      if(q && !(String(u[0]).toLowerCase().includes(q)||String(u[1]).toLowerCase().includes(q))) return;
+      out.push({d:null,u,cyc});
+    });
+  }
+  return out;
 }
 function renderAllDrafts(){
   if(typeof isAdminOrSysadmin==='function' && !isAdminOrSysadmin()) return;
@@ -16746,20 +16759,22 @@ function renderAllDrafts(){
   if(!cySel||!stSel) return;
   const cyV=cySel.value, stV=stSel.value;
   const cys=[...new Set(all.map(d=>String(d[2])))].sort();
-  cySel.innerHTML='<option value="">ทุกรอบ</option>'+cys.map(c=>`<option value="${escH(c)}">${escH(c)}</option>`).join('');
-  stSel.innerHTML='<option value="">ทุกสถานะ</option>'+EVAL_STATUS_ORDER.concat(['SelfSubmitted'].filter(x=>!EVAL_STATUS_ORDER.includes(x))).map(x=>`<option value="${x}">${x}</option>`).join('');
+  cySel.innerHTML='<option value="">รอบปัจจุบัน/ทุกรอบ</option>'+cys.map(c=>`<option value="${escH(c)}">${escH(c)}</option>`).join('');
+  stSel.innerHTML='<option value="">ทุกสถานะ (รวมยังไม่มีใบ)</option><option value="__none__">⚪ ยังไม่มีใบประเมิน</option>'+EVAL_STATUS_ORDER.concat(['SelfSubmitted'].filter(x=>!EVAL_STATUS_ORDER.includes(x))).map(x=>`<option value="${x}">${x}</option>`).join('');
   cySel.value=cyV; stSel.value=stV;
   const rows=adRows();
-  document.getElementById('adCount').textContent=`แสดง ${rows.length} จาก ${all.length} ใบ`;
+  const noneN=rows.filter(r=>!r.d).length;
+  document.getElementById('adCount').textContent=`แสดง ${rows.length} คน (มีใบ ${rows.length-noneN} · ยังไม่มีใบ ${noneN}) · ใบทั้งหมดในเครื่อง ${all.length}`;
   document.getElementById('adRows').innerHTML=rows.length?rows.map(({d,u})=>{
+    if(!d) return `<tr style="background:#f8fafc"><td>${escH(u[0])}</td><td>${escH(u[1])}</td><td>${escH(u[6])}</td><td>${escH(cyV||getCurrentEvalCycleYear())}</td><td>—</td><td><span style="color:#94a3b8">⚪ ยังไม่มีใบประเมิน</span></td><td>—</td><td>—</td><td>—</td><td></td></tr>`;
     const n=d.length;
     const nm=u?u[1]:(d[1]||'');
     return `<tr><td>${escH(d[0])}</td><td>${escH(nm)}${u?'':' <small style="color:#dc2626">(ไม่พบในระบบ)</small>'}</td><td>${escH(u?u[6]:'')}</td><td>${escH(d[2])}</td><td>${escH(d[3])}</td><td>${CYCLE_PARTICIPANT_STATUS_TH[d[n-1]]||escH(d[n-1])}</td><td>${escH(d[n-5])}</td><td>${escH(d[n-4])}</td><td>${escH(d[n-3])}</td><td><button class="btn" onclick="openReviewerForm('${escJs(d[3])}','${escJs(nm)}','${escJs(d[0])}','${escJs(u?u[7]:'')}','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button></td></tr>`;
-  }).join(''):'<tr><td colspan="10" style="text-align:center;color:#94a3b8;padding:18px">ไม่พบใบประเมิน</td></tr>';
+  }).join(''):'<tr><td colspan="10" style="text-align:center;color:#94a3b8;padding:18px">ไม่พบรายการ</td></tr>';
 }
 async function adSyncAllDrafts(){ if(typeof ms365SyncAppraisals==='function') await ms365SyncAppraisals(false); renderAllDrafts(); }
 function adExportAllDrafts(){
-  const rows=adRows().map(({d,u})=>{const n=d.length;return [d[0],u?u[1]:(d[1]||''),u?u[6]:'',d[2],d[3],d[n-1],d[n-5],d[n-4],d[n-3]];});
+  const rows=adRows().map(({d,u,cyc})=>{if(!d) return [u[0],u[1],u[6],cyc||'','','ยังไม่มีใบประเมิน','','',''];const n=d.length;return [d[0],u?u[1]:(d[1]||''),u?u[6]:'',d[2],d[3],d[n-1],d[n-5],d[n-4],d[n-3]];});
   downloadCsv('ใบประเมินทั้งหมด.csv',['รหัส','ชื่อ-สกุล','ฝ่าย','รอบ','ระดับ','สถานะ','Y','Z','X'],rows);
 }
 function openCycleParticipantsModal(cycleId){
