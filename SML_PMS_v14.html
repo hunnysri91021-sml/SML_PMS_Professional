@@ -3523,6 +3523,11 @@ const GRAPH_SCOPES  = ["Files.ReadWrite", "Sites.ReadWrite.All", "User.Read"];
         <div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="exportReportTable()">📄 CSV / Excel</button></div>
       </div></div>
       <div class="card" style="margin:0"><div class="card-b">
+        <div style="font-size:29px;margin-bottom:9px">🧮</div><b style="font-size:14.5px">รายงานปรับเงินเดือนตามผลประเมิน</b>
+        <p style="font-size:12px;color:#475569;margin:6px 0 13px">อายุงาน · คะแนนประเมิน+การมาปฏิบัติงาน · เกรด · % ขึ้นเงินเดือน (Admin ตั้งตาราง % ต่อเกรด) — ช่องเงินเดือนว่างให้ HR กรอกใน Excel แล้วสูตรคำนวณให้ (ระบบไม่เก็บเงินเดือน)</p>
+        <div style="display:flex;gap:6px"><button class="btn btn-sm" id="raiseReportBtn" onclick="openM('mRaiseReport')">📄 ตั้งค่า &amp; Export</button></div>
+      </div></div>
+      <div class="card" style="margin:0"><div class="card-b">
         <div style="font-size:29px;margin-bottom:9px">💰</div><b style="font-size:14.5px">ไฟล์ส่งระบบ Payroll</b>
         <p style="font-size:12px;color:#475569;margin:6px 0 13px">ยังไม่รองรับ — ระบบไม่มีข้อมูลเงินเดือน/โครงสร้างการปรับค่าจ้างในฐานข้อมูล</p>
         <div style="display:flex;gap:6px"><button class="btn btn-sm" disabled title="ต้องเชื่อมข้อมูลเงินเดือนจากระบบ Payroll ก่อน">CSV</button></div>
@@ -4092,6 +4097,16 @@ const GRAPH_SCOPES  = ["Files.ReadWrite", "Sites.ReadWrite.All", "User.Read"];
      จริง หลัง Calibration+MD) เป็น hasVisibleResult() (rank>=GMApproved, ฟังก์ชันเดียวกับที่ #180 ใช้
      กับช่องลายเซ็น GM./AGM./MD) — ยังไม่เคยถูกแจ้ง (RESULT_NOTIFIED_KEY) เหมือนเดิม ไม่รวมกับ mReminder
      (ซึ่งเป็นการเตือนให้ "ไปทำ" ไม่ใช่ "แจ้งผล") เพราะเป้าหมาย/ข้อความ/ความถี่ในการใช้ต่างกันโดยสิ้นเชิง -->
+<div class="ov" id="mRaiseReport"><div class="md" style="max-width:520px">
+  <div class="md-h"><h3>🧮 รายงานปรับเงินเดือนตามผลประเมิน</h3><button class="x" onclick="closeM()">×</button></div>
+  <div class="md-b">
+    <div class="fg"><label>ณ วันที่ (ใช้คำนวณอายุงาน)</label><input type="date" id="rr_asof"></div>
+    <div style="font-size:12.5px;font-weight:700;margin:10px 0 6px">% ขึ้นเงินเดือนต่อเกรด</div>
+    <div id="rr_pctBox" style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px"></div>
+    <p style="font-size:11.5px;color:#92400e;margin:10px 0 0">ระบบไม่เก็บเงินเดือน — คอลัมน์เงินเดือนในไฟล์เว้นว่าง กรอกใน Excel แล้วสูตรคอลัมน์ S/T คำนวณให้อัตโนมัติ. เฉพาะผู้ที่มีผลประเมินในรอบปัจจุบันจะมีเกรด. เฉพาะ Admin แก้ตาราง % ได้</p>
+  </div>
+  <div class="md-f"><button class="btn" onclick="closeM()">ปิด</button><button class="btn btn-p" onclick="exportRaiseReport()">💾 บันทึกตาราง % และ Export</button></div>
+</div></div>
 <div class="ov" id="mResultNotify"><div class="md" style="max-width:470px">
   <div class="md-h"><h3>📬 แจ้งผลการประเมิน (ส่งผลให้พนักงานแล้ว)</h3><button class="x" onclick="closeM()">×</button></div>
   <div class="md-b">
@@ -7883,6 +7898,7 @@ function openM(id){
   if(id==='mAddUser' && typeof populateOrgSelects==='function') populateOrgSelects();
   if(id==='mReminder' && typeof renderReminderPreview==='function') renderReminderPreview();
   if(id==='mResultNotify' && typeof renderResultNotifyPreview==='function') renderResultNotifyPreview();
+  if(id==='mRaiseReport' && typeof renderRaiseReportModal==='function') renderRaiseReportModal();
   if(id==='mApprove'){
     const n = getDrafts().filter(d=>d[d.length-1]==='CalibChecked').length;
     const el = document.getElementById('mApproveCount'); if(el) el.textContent = n+' ใบ';
@@ -14048,15 +14064,86 @@ function getReportData(){
 }
 /* ผู้ใช้ขอให้ใส่วันลาสรุปของพนักงานในทุกรายงานแบบประเมิน ไม่ใช่แค่ใบพิมพ์เดี่ยว/Batch —
    ใช้ getAttendanceFor() ตัวเดียวกับที่คำนวณคะแนน Z จริง กันตัวเลขสองที่ไม่ตรงกัน */
+/* #358 รายงานปรับเงินเดือนตามผลประเมิน — ระบบไม่เก็บเงินเดือน (#14): ช่องเงินเดือนว่าง + สูตร Excel;
+   ตาราง % ต่อเกรด Admin ตั้งและ sync ผ่าน FormWeights แถว __raisepct__ (ใหม่กว่าชนะ, แบบเดียวกับ #316) */
+const RAISE_PCT_KEY='smlPmsRaisePct';
+function loadRaisePct(){
+  let p={A:0,B:0,C:0,D:0,E:0};
+  try{ const s=JSON.parse(localStorage.getItem(RAISE_PCT_KEY)||'{}'); ['A','B','C','D','E'].forEach(g=>{ const v=parseFloat(s[g]); if(!isNaN(v)) p[g]=v; }); }catch(e){}
+  return p;
+}
+function renderRaiseReportModal(){
+  const box=document.getElementById('rr_pctBox'); if(!box) return;
+  const d=document.getElementById('rr_asof'); if(d && !d.value) d.value=new Date().toISOString().slice(0,10);
+  const p=loadRaisePct(), adm=isAdminOrSysadmin();
+  box.innerHTML=['A','B','C','D','E'].map(g=>'<div style="text-align:center"><div style="font-weight:700;font-size:12px">เกรด '+g+'</div><input type="number" step="0.01" min="0" id="rr_pct_'+g+'" value="'+p[g]+'" '+(adm?'':'disabled')+' style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;text-align:center"></div>').join('');
+}
+function raiseTenure(startTh, asOfIso){
+  const m=String(startTh||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const a=String(asOfIso||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!m||!a) return {y:'',m:''};
+  const sy=+m[3]-543, sm=+m[2], sd=+m[1];
+  let months=(+a[1]-sy)*12+(+a[2]-sm);
+  if(+a[3]<sd) months--;
+  if(months<0) return {y:'',m:''};
+  return {y:Math.floor(months/12), m:months%12};
+}
+function buildRaiseReport(asOfIso, pct){
+  const thDate=(()=>{ const a=String(asOfIso).split('-'); return a.length===3?(+a[2])+'/'+(+a[1])+'/'+(+a[0]+543):''; })();
+  const head1=['','','','','','','','','','','','','ณ วันที่',thDate,'','','อัตราเงินขึ้นตามผลการประเมิน 2 ส่วน','','','',''];
+  const head2=['ลำดับ','รหัส','ชื่อพนักงาน','ตำแหน่ง','หน่วยงาน','ฝ่าย','วันเริ่มงาน','อายุงาน','','เงินเดือน','ประเมินผลการปฏิบัติงาน','','การมาปฏิบัติงาน','','คะแนน (2)','คะแนนประเมินผล+การมาปฏิบัติงาน (3)','เกรด','% ขึ้นเงินเดือนปี','อัตราเงินขึ้น (ตามสูตร เกรด)','เงินเดือนประจำปี ตามเกรด','เงินเดือนประจำปี (ตามเงื่อนไขประกาศ)'];
+  const head3=['','','','','','','','ปี','เดือน','','คะแนนดิบ','คะแนน (1)','จำนวนวันลา วัน','ชม.','','','','','','',''];
+  const cyc=getCurrentEvalCycleYear(), drafts=getDrafts();
+  const data=getReportData().map((r,i)=>{
+    const u=MASTER_USERS.find(x=>x[0]===r.code)||[];
+    const dr=findCurrentCycleDraft(drafts, r.code, cyc);
+    let raw='',Y='',Z='',X='',grade='';
+    if(dr){ raw=0; for(let k=4;k<=17;k++) raw+=Number(dr[k])||0; Y=dr[dr.length-5]; Z=dr[dr.length-4]; X=dr[dr.length-3]; grade=r.grade||''; }
+    const a=ATTENDANCE[r.code]||null;
+    const days=a?((+a.personalDay||0)+(+a.sickDay||0)):'';
+    const hrs=a?((+a.personalHr||0)+(+a.sickHr||0)):'';
+    const t=raiseTenure(u[14], asOfIso), n=4+i;
+    return [i+1,r.code,r.name,u[7]||'',u[4]||'',u[6]||'',u[14]||'',t.y,t.m,'',raw,Y,days,hrs,Z,X,grade,(grade&&pct[grade]!==undefined)?pct[grade]:'',
+      '=IF(J'+n+'="","",ROUND(J'+n+'*N(R'+n+')/100,2))','=IF(J'+n+'="","",J'+n+'+S'+n+')',''];
+  });
+  return {head1, rows:[head2,head3,...data], n:data.length};
+}
+function exportRaiseReport(){
+  if(!isAdminOrSysadmin()){ smlToast('เฉพาะ Admin/HR เท่านั้น','warn'); return; }
+  const pct={}; ['A','B','C','D','E'].forEach(g=>{ const v=parseFloat((document.getElementById('rr_pct_'+g)||{}).value); pct[g]=isNaN(v)?0:v; });
+  const old=loadRaisePct();
+  if(['A','B','C','D','E'].some(g=>old[g]!==pct[g])){
+    try{ localStorage.setItem(RAISE_PCT_KEY,JSON.stringify(pct)); }catch(e){}
+    const at=settingAtSet(RAISE_PCT_KEY);
+    appendAuditLog('settings','ตั้งค่า','ตาราง % ขึ้นเงินเดือน','A='+pct.A+' B='+pct.B+' C='+pct.C+' D='+pct.D+' E='+pct.E);
+    pushSettingRow('__raisepct__',pct,at,'ตาราง % ขึ้นเงินเดือน');
+  }
+  const asof=(document.getElementById('rr_asof')||{}).value||new Date().toISOString().slice(0,10);
+  const rep=buildRaiseReport(asof,pct);
+  downloadCsv('รายงานปรับเงินเดือนตามผลประเมิน_'+Date.now()+'.csv', rep.head1, rep.rows);
+  appendAuditLog('export','Export','รายงานปรับเงินเดือนตามผลประเมิน',rep.n+' คน');
+  closeM(); smlToast('Export รายงานปรับเงินเดือนแล้ว ('+rep.n+' คน)','ok');
+}
+function applyRaisePctRows(rows){
+  (rows||[]).forEach(r=>{
+    if(String(r[0]??'').trim()!=='__raisepct__') return;
+    try{
+      const remote=JSON.parse(r[1]); const lat=settingAtGet(RAISE_PCT_KEY);
+      if(remote && remote.perms && remote.at && (!lat || remote.at>lat)){
+        localStorage.setItem(RAISE_PCT_KEY,JSON.stringify(remote.perms)); localStorage.setItem(RAISE_PCT_KEY+'At',remote.at);
+      }
+    }catch(e){}
+  });
+}
 function exportIndividualSummary(){
   const rows = getReportData();
   if(!rows.some(r=>r.X!==null)){ smlToast('ยังไม่มีผลประเมินในระบบให้ Export','warn'); return; }
   downloadCsv('สรุปผลประเมินรายบุคคล_'+Date.now()+'.csv',
-    ['รหัสพนักงาน','ชื่อ-สกุล','กลุ่ม','ฝ่าย','คะแนนผลงาน (Y)','คะแนนเวลาทำงาน (Z)','คะแนนรวม (X)','คะแนน KPI','เกรด','สถานะ',...ATT_EXPORT_HEADERS],
+    ['รหัสพนักงาน','ชื่อ-สกุล','กลุ่ม','ฝ่าย','คะแนนผลงาน (Y)','คะแนนเวลาทำงาน (Z)','คะแนนรวม (X)','คะแนน KPI','เกรด','สถานะ'],
     rows.map(r=>{
       const dr = findCurrentCycleDraft(getDrafts(), r.code, getCurrentEvalCycleYear());
       const kpi = dr ? appraisalExcelRow(dr)[23] : '';
-      return [r.code,r.name,r.group,r.dept, r.Y??'', r.Z??'', r.X??'', kpi, r.grade??'', r.status, ...attendanceExportCells(r.code)];
+      return [r.code,r.name,r.group,r.dept, r.Y??'', r.Z??'', r.X??'', kpi, r.grade??'', r.status];
     }));
   smlToast('Export สรุปผลรายบุคคลแล้ว ('+rows.length+' คน)','ok');
 }
@@ -15483,6 +15570,7 @@ async function ms365SyncFormWeights(silent=false){
       }catch(e){}
     });
     applyEvalEligibilityRows(rows);
+    applyRaisePctRows(rows);
     try{ if(applyFlagRows(rows) && typeof renderWorkflowPages==='function') renderWorkflowPages(); }catch(e){}
     applyPermSettingRows(rows);
     rows.forEach(r=>{
