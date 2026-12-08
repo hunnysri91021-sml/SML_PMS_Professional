@@ -4,6 +4,7 @@ const {open,ok,done,INJECT}=require('./helpers');
   const {b,p,errs}=await open(); await p.evaluate(INJECT);
   const r=await p.evaluate(async()=>{
     __mockGraph(); window.isWorkerConfigured=()=>false; window.isMs365Configured=()=>false;
+    window.healStuckDrafts=()=>{}; /* #366: E1 ไม่มีสายบังคับบัญชา เทสต์นี้ไม่เกี่ยวกับการข้ามขั้น */
     const out={}; window.confirm=()=>true; let why='แก้คะแนนผิดคน';
     window.prompt=()=>why;
     let csv=null; window.downloadCsv=(f,h,rows)=>{ csv={f,h,rows}; };
