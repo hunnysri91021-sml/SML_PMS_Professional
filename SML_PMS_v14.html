@@ -1380,6 +1380,7 @@ input[type="checkbox"]{accent-color:#0b63ce}
   margin-bottom: 2px;
 }
 .F-signs.s4 { grid-template-columns: repeat(4,1fr); }
+.F-signs.s5 { grid-template-columns: repeat(5,1fr); }
 .F-signs.s3 { grid-template-columns: repeat(3,1fr); }
 .F-sign {
   border: 1px solid #b8c8e4;
@@ -1622,7 +1623,7 @@ img,svg,canvas{max-width:100%}
 }
 /* #220 — มือถือ: ช่องลงนามในหน้าสอบทานเรียงเป็นแถวเดียว อ่านง่าย (เฉพาะ .reviewer-sign-flow ไม่กระทบใบพิมพ์ A4) */
 @media (max-width:700px){
-  .reviewer-sign-flow .F-signs,.reviewer-sign-flow .F-signs.s4,.reviewer-sign-flow .F-signs.s3{grid-template-columns:1fr !important;gap:8px !important}
+  .reviewer-sign-flow .F-signs,.reviewer-sign-flow .F-signs.s4,.reviewer-sign-flow .F-signs.s5,.reviewer-sign-flow .F-signs.s3{grid-template-columns:1fr !important;gap:8px !important}
   .reviewer-sign-flow .F-sign{min-height:0 !important;padding:10px 12px !important;display:flex;flex-direction:column;gap:3px;text-align:left;align-items:flex-start}
   .reviewer-sign-flow .sg-role{font-size:12px !important;font-weight:700}
   .reviewer-sign-flow .sg-name{font-size:14px !important;word-break:break-word}
@@ -6877,6 +6878,28 @@ function ackDateText(code, cycle){
   const dt = new Date(rec.at);
   return isNaN(dt) ? '' : dt.toLocaleDateString('th-TH');
 }
+/* #367: กล่องลงนามครบ 5 ช่อง ตรงสายบังคับบัญชา L1–L4 (เดิมมี 4 ช่องและป้ายผิด: "ผู้ยืนยัน (MGR.)" ใช้ชื่อช่อง L2 หัวหน้าแผนก
+   (u[10]) จึงขึ้น (—) และไม่มีช่องของหัวหน้าหน่วย L1 / ผู้ตรวจ MGR L3 จริงเลย). ขั้นที่ลงนาม (ชื่อสถานะที่ผู้ประเมินกดส่งต่อ):
+   L1 หัวหน้าหน่วย = 'Submitted' · L2 หัวหน้าแผนก = 'L1Reviewed' · L3 MGR = 'L2Reviewed' · L4 GM = 'GMApproved'.
+   ใช้ร่วมกันทั้งหน้าต่างสอบทาน/ใบพิมพ์หน้าประเมินตนเอง/ใบพิมพ์จากคิว (เดิมคัดลอก 3 ที่). */
+function buildSignBoxesHtml(code, cycle, status){
+  const emp = MASTER_USERS.find(u=>u[0]===code) || [];
+  const rank = status ? evalStatusRank(status) : -1;
+  const when = r => r ? new Date(r.at).toLocaleDateString('th-TH') : '';
+  const skip = '\u0e02\u0e49\u0e32\u0e21\u0e02\u0e31\u0e49\u0e19\u0e15\u0e2d\u0e19 \u2014 \u0e44\u0e21\u0e48\u0e21\u0e35\u0e1c\u0e39\u0e49\u0e2a\u0e2d\u0e1a\u0e17\u0e32\u0e19\u0e23\u0e30\u0e14\u0e31\u0e1a\u0e19\u0e35\u0e49\u0e2a\u0e33\u0e2b\u0e23\u0e31\u0e1a\u0e1e\u0e19\u0e31\u0e01\u0e07\u0e32\u0e19\u0e04\u0e19\u0e19\u0e35\u0e49';
+  const rec = st => getStageSigner(code, cycle, st);
+  const nm = (fn, fld) => { const r = fn(emp); return (r && r[1]) || (fld||'').trim(); };
+  const unit = resolveUnitHeadFor(emp), dept = resolveL1Reviewer(emp), mgr = resolveL2Reviewer(emp), gm = resolveGmReviewer(emp);
+  const stageOk = (st) => rank >= evalStatusRank(st);
+  const gmVisible = (typeof isGmApprovedOrBeyond==='function') ? isGmApprovedOrBeyond(status||'') : rank>=4;
+  return [
+    _sign('\u0e1c\u0e39\u0e49\u0e16\u0e39\u0e01\u0e1b\u0e23\u0e30\u0e40\u0e21\u0e34\u0e19 \u0e25\u0e07\u0e19\u0e32\u0e21\u0e23\u0e31\u0e1a\u0e17\u0e23\u0e32\u0e1a\u0e1c\u0e25\u0e01\u0e32\u0e23\u0e1b\u0e23\u0e30\u0e40\u0e21\u0e34\u0e19', emp[1]||'', stageOk('Acknowledged'), emp[1]||'', ackDateText(code,cycle), (typeof ackChannelLabel==='function')?ackChannelLabel(code+'|'+cycle):''),
+    _sign('L1 \u0e2b\u0e31\u0e27\u0e2b\u0e19\u0e49\u0e32\u0e2b\u0e19\u0e48\u0e27\u0e22 (\u0e1c\u0e39\u0e49\u0e1b\u0e23\u0e30\u0e40\u0e21\u0e34\u0e19\u0e23\u0e2d\u0e1a\u0e41\u0e23\u0e01)', nm(resolveUnitHeadFor, emp[9]), stageOk('Submitted'), rec('Submitted')?rec('Submitted').name:'', when(rec('Submitted')), '', unit?'':skip),
+    _sign('L2 \u0e2b\u0e31\u0e27\u0e2b\u0e19\u0e49\u0e32\u0e41\u0e1c\u0e19\u0e01', nm(resolveL1Reviewer, emp[10]), stageOk('L1Reviewed'), rec('L1Reviewed')?rec('L1Reviewed').name:'', when(rec('L1Reviewed')), '', dept?'':skip),
+    _sign('L3 \u0e1c\u0e39\u0e49\u0e15\u0e23\u0e27\u0e08 MGR.', nm(resolveL2Reviewer, emp[19]), stageOk('L2Reviewed'), rec('L2Reviewed')?rec('L2Reviewed').name:'', when(rec('L2Reviewed')), '', mgr?'':skip),
+    _sign('L4 \u0e1c\u0e39\u0e49\u0e2d\u0e19\u0e38\u0e21\u0e31\u0e15\u0e34 (GM. / AGM. / MD)', nm(resolveGmReviewer, emp[11]), gmVisible, rec('GMApproved')?rec('GMApproved').name:'', when(rec('GMApproved')), '', gm?'':skip)
+  ].join('');
+}
 function _sign(roleTh, officialTitle, ok, signedName, signedDate, channelLabel, skippedNote) {
   const hasRealSigner = !!(signedName && signedName!=='—');
   const hasChainName = !!(officialTitle && officialTitle!=='—');
@@ -6924,12 +6947,7 @@ function buildReviewerSignFlowHtml(code, cycle, lv){
   const gmSignerRec = (typeof getStageSigner==='function') ? getStageSigner(code, cycle, 'GMApproved') : null;
   const gmNoReviewer = (typeof resolveGmReviewer==='function') && !resolveGmReviewer(emp);
   const gmVisible = (typeof isGmApprovedOrBeyond==='function') ? isGmApprovedOrBeyond(status||'') : rank>=4;
-  return `<div class="F-signs s4">
-    ${_sign('ผู้ถูกประเมิน ลงนามรับทราบผลการประเมิน', empName, rank>=(typeof evalStatusRank==='function'?evalStatusRank('Acknowledged'):0), empName, ackDateText(code,cycle), (typeof ackChannelLabel==='function')?ackChannelLabel(code+'|'+cycle):'')}
-    ${_sign('ผู้ประเมิน ( ผู้บังคับบัญชาโดยตรง )', empL1, rank>=2, l1SignerRec?l1SignerRec.name:'', l1SignerRec?new Date(l1SignerRec.at).toLocaleDateString('th-TH'):'', '', l1NoReviewer?'ข้ามขั้นตอน — ไม่มีผู้สอบทานระดับนี้สำหรับพนักงานคนนี้':'')}
-    ${_sign('ผู้ยืนยันผลการประเมิน ( MGR. )', empL2, rank>=3, l2SignerRec?l2SignerRec.name:'', l2SignerRec?new Date(l2SignerRec.at).toLocaleDateString('th-TH'):'', '', l2NoReviewer?'ข้ามขั้นตอน — ไม่มีผู้สอบทานระดับนี้สำหรับพนักงานคนนี้':'')}
-    ${_sign('ผู้อนุมัติ ( GM. / AGM. / MD )', empExec, gmVisible, gmSignerRec?gmSignerRec.name:'', gmSignerRec?new Date(gmSignerRec.at).toLocaleDateString('th-TH'):'', '', gmNoReviewer?'ข้ามขั้นตอน — ไม่มีผู้สอบทานระดับนี้สำหรับพนักงานคนนี้':'')}
-  </div>`;
+  return `<div class="F-signs s5">${buildSignBoxesHtml(code, cycle, status)}</div>`;
 }
 
 /* ปุ่มเลือกระดับ A+ A B C+ C สำหรับปัจจัยแต่ละข้อ */
@@ -7354,18 +7372,7 @@ function printEvalForm() {
     <span class="sec-num">5</span>
     ส่วนที่ 5 &nbsp; ลงนามผลการประเมิน ( Signature )
   </div>
-  <div class="F-signs ${sigGrid}">
-    <!-- เดิมถือว่าพนักงาน "ลงนามรับทราบ" ตั้งแต่ liveRank>=1 (แค่ส่งแบบประเมินของตัวเองเท่านั้น) — ผิด
-         ความหมายจริงของป้าย "ลงนามรับทราบผลการประเมิน": พนักงานยังไม่เห็น "ผล" อะไรเลยตอนส่ง มีแต่
-         คะแนนที่ตัวเองให้ตัวเอง ผลจริงจะถูกส่งให้พนักงานเห็นก็ตอน GM อนุมัติแล้ว (GMApproved, อีเมลแจ้ง
-         จริงที่ #61 ส่ง) และพนักงานกดรับทราบเองที่หน้า "8. ผลประเมิน" ทำให้สถานะขยับเป็น Acknowledged
-         (acknowledgeMyResult(), #60/#61) — ผู้ใช้ขอให้ลงชื่อพนักงานเฉพาะตอนที่ส่งให้รับทราบแล้วจริงๆ
-         จึงเปลี่ยนเงื่อนไขเป็น liveRank>=evalStatusRank('Acknowledged') ตรงตามความหมายของป้ายเอง */
-    ${_sign('ผู้ถูกประเมิน ลงนามรับทราบผลการประเมิน', empName, liveRank>=evalStatusRank('Acknowledged'), empName, ackDateText(empCode,printCycle), (typeof ackChannelLabel==='function')?ackChannelLabel(empCode+'|'+printCycle):'')}
-    ${_sign('ผู้ประเมิน ( ผู้บังคับบัญชาโดยตรง )', empL1, liveRank>=2, l1SignerRec?l1SignerRec.name:'', l1SignerRec?new Date(l1SignerRec.at).toLocaleDateString('th-TH'):'', '', l1NoReviewer?'ข้ามขั้นตอน — ไม่มีผู้สอบทานระดับนี้สำหรับพนักงานคนนี้':'')}
-    ${_sign('ผู้ยืนยันผลการประเมิน ( MGR. )', empL2, liveRank>=3, l2SignerRec?l2SignerRec.name:'', l2SignerRec?new Date(l2SignerRec.at).toLocaleDateString('th-TH'):'', '', l2NoReviewer?'ข้ามขั้นตอน — ไม่มีผู้สอบทานระดับนี้สำหรับพนักงานคนนี้':'')}
-    ${_sign('ผู้อนุมัติ ( GM. / AGM. / MD )', empExec, gmVisible, gmSignerRec?gmSignerRec.name:'', gmSignerRec?new Date(gmSignerRec.at).toLocaleDateString('th-TH'):'', '', gmNoReviewer?'ข้ามขั้นตอน — ไม่มีผู้สอบทานระดับนี้สำหรับพนักงานคนนี้':'')}
-  </div>
+  <div class="F-signs s5">${buildSignBoxesHtml(empCode, printCycle, (typeof liveStatus!=='undefined'?liveStatus:null))}</div>
 
   <!-- footer -->
   <div class="F-footer">
@@ -14482,12 +14489,7 @@ function buildEvalPrintPage(d, printDate){
   const gmSignerRec = (typeof getStageSigner==='function') ? getStageSigner(code, cycle, 'GMApproved') : null;
   const gmNoReviewer = (typeof resolveGmReviewer==='function') && !resolveGmReviewer(emp);
   const gmVisible = (typeof isGmApprovedOrBeyond==='function') ? isGmApprovedOrBeyond(status||'') : rank>=4;
-  const sigLines = [
-    _sign('ผู้ถูกประเมิน ลงนามรับทราบผลการประเมิน', empName, rank>=evalStatusRank('Acknowledged'), empName, ackDateText(code,cycle), (typeof ackChannelLabel==='function')?ackChannelLabel(code+'|'+cycle):''),
-    _sign('ผู้ประเมิน ( ผู้บังคับบัญชาโดยตรง )', empL1, rank>=2, l1SignerRec?l1SignerRec.name:'', l1SignerRec?new Date(l1SignerRec.at).toLocaleDateString('th-TH'):'', '', l1NoReviewer?'ข้ามขั้นตอน — ไม่มีผู้สอบทานระดับนี้สำหรับพนักงานคนนี้':''),
-    _sign('ผู้ยืนยันผลการประเมิน ( MGR. )', empL2, rank>=3, l2SignerRec?l2SignerRec.name:'', l2SignerRec?new Date(l2SignerRec.at).toLocaleDateString('th-TH'):'', '', l2NoReviewer?'ข้ามขั้นตอน — ไม่มีผู้สอบทานระดับนี้สำหรับพนักงานคนนี้':''),
-    _sign('ผู้อนุมัติ ( GM. / AGM. / MD )', empExec, gmVisible, gmSignerRec?gmSignerRec.name:'', gmSignerRec?new Date(gmSignerRec.at).toLocaleDateString('th-TH'):'', '', gmNoReviewer?'ข้ามขั้นตอน — ไม่มีผู้สอบทานระดับนี้สำหรับพนักงานคนนี้':'')
-  ].join('');
+  const sigLines = buildSignBoxesHtml(code, cycle, status);
 
   return `<div class="F" style="page-break-after:always">
     <div class="F-header">
@@ -14558,7 +14560,7 @@ function buildEvalPrintPage(d, printDate){
     ${buildCalibGradeSectionHtml(d, 3, true)}
 
     <div class="F-sec s3"><span class="sec-num">4</span> ส่วนที่ 4 &nbsp; ลงนามผลการประเมิน ( Signature )</div>
-    <div class="F-signs s4">${sigLines}</div>
+    <div class="F-signs s5">${sigLines}</div>
 
     <div class="F-footer">
       <span>หมายเหตุ: ใบนี้ export จากคิว${status?' สถานะ '+status:''} — สถานะลงนามอิงตามขั้นจริงของใบประเมิน</span>

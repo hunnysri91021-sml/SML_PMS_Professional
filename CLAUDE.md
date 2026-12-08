@@ -9077,6 +9077,8 @@ touches employee/attendance/evaluation data.
 
 366. **ใบที่ส่งไว้แล้วค้างขั้นที่ไม่มีผู้สอบทาน (หน้า "2. ประเมินทีมงาน" ขึ้น "ส่งแล้ว แต่ไม่พบผู้สอบทาน L2" ทั้งที่พนักงานไม่มี L2 เลย).** การข้ามขั้น (`skipEmptyReviewStages`, #128) ทำเฉพาะตอนเปลี่ยนสถานะ — ใบที่ส่งไว้ตอนยังมีสาย แล้ว HR ลบช่อง L2 ภายหลัง หรือใบที่ดึงจาก Excel จึงค้างที่ Submitted/L1Reviewed ไม่เข้าคิวใคร. เพิ่ม `healStuckDrafts()` เรียกต้น `renderTeamFromMaster()`: เดินข้ามขั้นให้ทุกใบที่ค้าง (SelfSubmitted/Submitted/L1Reviewed/L2Reviewed, รอบไม่ปิด) ผ่านฟังก์ชันเดิม (push Excel/Audit/แจ้ง HR ไม่มี GM เหมือนเดิม). **กันข้ามผิด:** ตั้ง MS365 แล้วต้อง sync พนักงานสำเร็จก่อน (`window._empSynced` ตั้งใน `loadEmployeesFromMs365`) ไม่งั้น resolver คืน null หมดจากข้อมูลตัวอย่างแล้วข้ามขั้นผิด. ข้อจำกัด: ใบที่ข้ามไปแล้วไม่ย้อนกลับถ้า HR ใส่ L2 กลับทีหลัง. ทดสอบ: `tests/heal-stuck.test.js`.
 
+367. **กล่องลงนามในหน้าต่างสอบทาน/ใบพิมพ์มี 4 ช่องและป้ายผิดสาย ("L3 ไปไหน").** เดิมช่อง "ผู้ยืนยัน (MGR.)" อ่านช่อง L2 หัวหน้าแผนก (u[10]) จึงขึ้น (—) และไม่มีช่องหัวหน้าหน่วย L1 / ผู้ตรวจ MGR L3 (u[19]) เลย. ตอนนี้ `buildSignBoxesHtml(code,cycle,status)` ตัวเดียวสร้าง 5 ช่อง: ผู้ถูกประเมิน · L1 หัวหน้าหน่วย (ขั้น Submitted) · L2 หัวหน้าแผนก (L1Reviewed) · L3 ผู้ตรวจ MGR (L2Reviewed) · L4 GM (GMApproved) — ชื่อผู้ลงนามจริงจาก `getStageSigner`, ไม่มีผู้สอบทานระดับนั้น = "ข้ามขั้นตอน"; ใช้ร่วมกันทั้ง `buildReviewerSignFlowHtml`, `printEvalForm`, `buildEvalPrintPage` (กริด `.F-signs.s5`). ทดสอบ: `tests/sign-5boxes.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:
