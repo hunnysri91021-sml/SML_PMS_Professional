@@ -9075,6 +9075,8 @@ touches employee/attendance/evaluation data.
 
 365. **สายที่ไม่มี GM (ช่อง L4 ว่าง) → แจ้ง HR/Admin อัตโนมัติ (ต่อจาก #271).** เมื่อ `skipEmptyReviewStages` ข้ามจนถึง `GMApproved` เพราะ `resolveGmReviewer` ไม่พบ GM, `notifyHrOfNoGm(emp,cycle)` ลง Audit Log, ส่งกลุ่ม LINE Admin (`notifyAdminGroupLine`) และอีเมลถึง Admin/sysadmin ทุกคนที่มีอีเมล (ผ่าน Worker `/send-mail`) บอกว่าใบนี้ไม่มีผู้อนุมัติระดับ GM จริง ผู้สอบทานคนสุดท้ายยืนยันส่งผลแทน และให้กำหนด "ผู้อนุมัติ GM (L4)" ถ้าต้องการ GM จริง; แจ้งครั้งเดียวต่อ รหัส|รอบ ต่อเครื่อง (`smlPmsNoGmNotified`); ไม่ได้ตั้ง Proxy = log อย่างเดียว ไม่เงียบเรื่องเหตุผล (คืน reason). ไม่ต้อง redeploy Worker. ทดสอบ: `tests/no-gm-notify-hr.test.js`.
 
+366. **ใบที่ส่งไว้แล้วค้างขั้นที่ไม่มีผู้สอบทาน (หน้า "2. ประเมินทีมงาน" ขึ้น "ส่งแล้ว แต่ไม่พบผู้สอบทาน L2" ทั้งที่พนักงานไม่มี L2 เลย).** การข้ามขั้น (`skipEmptyReviewStages`, #128) ทำเฉพาะตอนเปลี่ยนสถานะ — ใบที่ส่งไว้ตอนยังมีสาย แล้ว HR ลบช่อง L2 ภายหลัง หรือใบที่ดึงจาก Excel จึงค้างที่ Submitted/L1Reviewed ไม่เข้าคิวใคร. เพิ่ม `healStuckDrafts()` เรียกต้น `renderTeamFromMaster()`: เดินข้ามขั้นให้ทุกใบที่ค้าง (SelfSubmitted/Submitted/L1Reviewed/L2Reviewed, รอบไม่ปิด) ผ่านฟังก์ชันเดิม (push Excel/Audit/แจ้ง HR ไม่มี GM เหมือนเดิม). **กันข้ามผิด:** ตั้ง MS365 แล้วต้อง sync พนักงานสำเร็จก่อน (`window._empSynced` ตั้งใน `loadEmployeesFromMs365`) ไม่งั้น resolver คืน null หมดจากข้อมูลตัวอย่างแล้วข้ามขั้นผิด. ข้อจำกัด: ใบที่ข้ามไปแล้วไม่ย้อนกลับถ้า HR ใส่ L2 กลับทีหลัง. ทดสอบ: `tests/heal-stuck.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:

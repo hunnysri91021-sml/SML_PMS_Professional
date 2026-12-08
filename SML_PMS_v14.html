@@ -6566,6 +6566,7 @@ function countTeamPending(scopedCodes){
 }
 
 function renderTeamFromMaster() {
+  healStuckDrafts();
   const el = document.getElementById('teamRows');
   if(!el) return;
   populateTeamManagerSelect();
@@ -11498,6 +11499,7 @@ async function loadEmployeesFromMs365(silent=false){
       r[21] = old?.[21] || '';
     });
     MASTER_USERS.splice(0, MASTER_USERS.length, ...normalized);
+    window._empSynced = true; /* #366: ข้อมูลพนักงานจริงมาแล้ว — healStuckDrafts ใช้ตัดสินได้ */
     populateUserFilters();
     if(typeof filterUsers==='function') filterUsers(); else renderUsers(MASTER_USERS);
     if(typeof populateGradeOptions==='function') populateGradeOptions();
@@ -12119,6 +12121,20 @@ function hasAnyRealReviewer(emp){
    ตั้งสถานะเป็น Submitted/L1Reviewed/L2Reviewed (ที่ updateDraftStatus()/saveEvaluationToMs365()/
    submitReviewerForm() ซึ่งเป็น 3 จุดจริงที่ตั้งสถานะเหล่านี้) ไม่งั้นใบประเมินจะค้างรอคิวของคนที่ไม่มี
    อยู่จริงตลอดไป (ไม่มีใครเห็นในคิวสอบทานของตน เพราะ scope กรองด้วยชื่อที่ไม่มีอยู่) */
+/* #366: ใบที่ค้างอยู่ขั้นที่ไม่มีผู้สอบทานตัวจริง (เช่น ส่งไว้ตอนมีหัวหน้าแผนก แล้ว HR ลบช่อง L2 ภายหลัง หรือดึงจาก Excel
+   ที่ไม่เคยผ่านการข้ามขั้น) — เดิมข้ามขั้นเฉพาะตอน "เปลี่ยนสถานะ" ใบเก่าจึงค้างและหน้าทีมขึ้น "ไม่พบผู้สอบทาน".
+   ตอนนี้ทุกครั้งที่เปิดหน้าทีมเดินข้ามขั้นให้ใบที่ค้าง. กันข้ามผิดเพราะข้อมูลพนักงานยังไม่มา: ถ้าตั้ง MS365 ต้อง
+   sync พนักงานสำเร็จแล้ว (window._empSynced) ไม่งั้นไม่ทำ (resolver จะคืน null หมดเพราะข้อมูลตัวอย่าง) */
+let _healing = false;
+function healStuckDrafts(){
+  if(_healing) return;
+  try{ if(isMs365Configured(loadMs365Config()) && !window._empSynced) return; }catch(e){ return; }
+  _healing = true;
+  try{
+    const stuck = getDrafts().filter(d=>['SelfSubmitted','Submitted','L1Reviewed','L2Reviewed'].includes(d[d.length-1]) && !isCycleLocked(d[2]));
+    stuck.forEach(d=>{ if(typeof skipEmptyReviewStages==='function') skipEmptyReviewStages(d[0], d[2], d[3]); });
+  } finally { _healing = false; }
+}
 function skipEmptyReviewStages(empCode, cycle, level){
   const emp = MASTER_USERS.find(u=>u[0]===empCode);
   if(!emp) return;
