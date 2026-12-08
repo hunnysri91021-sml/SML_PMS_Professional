@@ -12144,7 +12144,33 @@ function skipEmptyReviewStages(empCode, cycle, level){
     if(typeof pushDraftRowToExcel==='function') pushDraftRowToExcel(d, 'ข้ามระดับอัตโนมัติ (ไม่มีผู้สอบทานจริง)');
     if(typeof appendAuditLog==='function') appendAuditLog('evaluation','ข้ามระดับสอบทานอัตโนมัติ (ไม่มีผู้สอบทานจริงในสายบังคับบัญชา)', empCode, 'สถานะปัจจุบัน: '+status);
     if(typeof renderWorkflowPages==='function') renderWorkflowPages();
+    /* #365: ข้ามจนถึงขั้น GM เพราะไม่มี GM ในสาย (ช่อง L4) → แจ้ง HR/Admin ให้รู้ว่าใบนี้ไม่มีผู้อนุมัติระดับ GM จริง
+       (ผู้สอบทานคนสุดท้ายจะเป็นผู้ยืนยันส่งผลแทน #271) แจ้งครั้งเดียวต่อ รหัส|รอบ ต่อเครื่อง */
+    if(status==='GMApproved' && !resolveGmReviewer(emp) && typeof notifyHrOfNoGm==='function') notifyHrOfNoGm(emp, cycle);
   }
+}
+const NO_GM_NOTIFIED_KEY = 'smlPmsNoGmNotified';
+async function notifyHrOfNoGm(emp, cycle){
+  const key = emp[0]+'|'+cycle;
+  let done = {};
+  try{ done = JSON.parse(localStorage.getItem(NO_GM_NOTIFIED_KEY)||'{}'); }catch(e){}
+  if(done[key]) return { sent:false, reason:'แจ้งไปแล้ว' };
+  done[key] = new Date().toISOString();
+  try{ localStorage.setItem(NO_GM_NOTIFIED_KEY, JSON.stringify(done)); }catch(e){}
+  if(typeof appendAuditLog==='function') appendAuditLog('evaluation','ใบประเมินไม่มี GM ในสายบังคับบัญชา — ข้ามขั้น GM อนุมัติ', emp[0], 'รอบ '+cycle+' (ผู้สอบทานคนสุดท้ายจะยืนยันส่งผลแทน)');
+  const cfg = loadMs365Config();
+  if(!isWorkerConfigured(cfg)) return { sent:0, reason:'ยังไม่ได้ตั้งค่า Proxy (MS365)' };
+  const msg = `ไม่มี GM ในสายบังคับบัญชา — ${emp[1]} (${emp[0]}) รอบ ${cycle} ระบบข้ามขั้น GM อนุมัติ ผู้สอบทานคนสุดท้ายจะยืนยันส่งผลแทน หากต้องการให้ GM อนุมัติจริง กรุณากำหนด "ผู้อนุมัติ GM (L4)" ที่ "ผู้ใช้ & สิทธิ์"`;
+  const group = await notifyAdminGroupLine(msg);
+  const admins = MASTER_USERS.filter(u => ['admin','sysadmin'].includes(u[2]) && u[15]);
+  let sent = 0;
+  for(const a of admins){
+    try{
+      await workerFetch(cfg, '/send-mail', { method:'POST', body: JSON.stringify({ toEmail:a[15], toName:a[1], subject:`[SML PMS] ไม่มี GM ในสายบังคับบัญชา — ${emp[1]} (${emp[0]})`, body: msg+'\n\n(อีเมลนี้ส่งโดยระบบอัตโนมัติ กรุณาอย่าตอบกลับอีเมลฉบับนี้)' }) });
+      sent++;
+    }catch(e){ appendSyncLog('แจ้ง HR ไม่มี GM ไม่สำเร็จ ('+a[0]+'): '+String((e&&e.message)||e), false); }
+  }
+  return { sent, total:admins.length, group };
 }
 /* ดึงกลับจาก Excel มา merge เข้าคิว local — เดิม Appraisals เป็น
    push-only (ดู CLAUDE.md #33/#40): หัวหน้าที่ประเมิน/สอบทาน/อนุมัติจากเครื่องอื่นจะ push ข้อมูลจริง
