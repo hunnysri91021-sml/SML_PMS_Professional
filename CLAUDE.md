@@ -9079,6 +9079,8 @@ touches employee/attendance/evaluation data.
 
 367. **กล่องลงนามในหน้าต่างสอบทาน/ใบพิมพ์มี 4 ช่องและป้ายผิดสาย ("L3 ไปไหน").** เดิมช่อง "ผู้ยืนยัน (MGR.)" อ่านช่อง L2 หัวหน้าแผนก (u[10]) จึงขึ้น (—) และไม่มีช่องหัวหน้าหน่วย L1 / ผู้ตรวจ MGR L3 (u[19]) เลย. ตอนนี้ `buildSignBoxesHtml(code,cycle,status)` ตัวเดียวสร้าง 5 ช่อง: ผู้ถูกประเมิน · L1 หัวหน้าหน่วย (ขั้น Submitted) · L2 หัวหน้าแผนก (L1Reviewed) · L3 ผู้ตรวจ MGR (L2Reviewed) · L4 GM (GMApproved) — ชื่อผู้ลงนามจริงจาก `getStageSigner`, ไม่มีผู้สอบทานระดับนั้น = "ข้ามขั้นตอน"; ใช้ร่วมกันทั้ง `buildReviewerSignFlowHtml`, `printEvalForm`, `buildEvalPrintPage` (กริด `.F-signs.s5`). ทดสอบ: `tests/sign-5boxes.test.js`.
 
+368. **คอลัมน์ X (คะแนนรวม) ในคิว L2–L4/MD แสดงไม่เป็นรูปแบบเดียวกับ Y/Z ("86.7", "77" ข้าง "71.68") — `yzCells` พิมพ์ X ดิบแต่ format Y/Z เป็น 2 ตำแหน่ง.** แก้ให้ X ใช้ `f()` เดียวกัน (ค่าไม่ใช่ตัวเลข = "—"). ค่าจริงไม่เปลี่ยน (Y+Z=X ตรงทุกแถวในภาพที่ตรวจ) เปลี่ยนเฉพาะการแสดงผล. ข้อสังเกตที่ต้องให้ HR ตรวจกับข้อมูลเวลาจริง: Z=0.00 = วันลารวมเกิน 30 วัน (#362) หรือค่า Z ในใบเก่าไม่ตรง Attendance ล่าสุด (ใช้ปุ่มคำนวณใหม่ที่ Calibration #229).
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:

@@ -12659,7 +12659,7 @@ function rosterGradeOf(r, bcByKey){
 /* #288: คิว L2–L4 แสดงคะแนนผลงาน (Y) · เวลา/สถิติ (Z) · รวม (X) แยกคอลัมน์ — อ่านจากท้ายแถวใบประเมินตามแบบแผนเดิม */
 function yzCells(d, raw){
   const f=v=>{ const n=Number(v); return isFinite(n)?n.toFixed(2):'—'; };
-  const y=f(d[d.length-5]), z=f(d[d.length-4]), x=d[d.length-3];
+  const y=f(d[d.length-5]), z=f(d[d.length-4]), x=f(d[d.length-3]);
   return raw ? `<td style="text-align:center">${y}</td><td style="text-align:center">${z}</td><td style="text-align:center"><b>${x}</b></td>`
              : `${y}</td><td style="text-align:center">${z}</td><td style="text-align:center"><b>${x}</b>`;
 }
