@@ -9105,6 +9105,8 @@ touches employee/attendance/evaluation data.
 
 380. **หน้า "8. ผลประเมิน" ของพนักงานแสดงความเห็นผู้ประเมินทุกคน (ตามที่ผู้ใช้ยืนยัน) ต่อจาก #379.** การ์ด `#myResultCommentsCard` ใช้ `buildPrevCommentsHtml(me[0], รอบ, true)` ตัวเดียวกับหน้าอื่น (ชื่อ/บทบาท/วันที่ ครบทุกขั้น, escape แล้ว) ซ่อนเมื่อไม่มีความเห็นหรือยังไม่มีผลที่เปิดให้เห็น. ความเห็นเป็นของรอบล่าสุดที่เห็นผลได้ (`hasVisibleResult`, หลัง GM ส่งผล) เท่านั้น. ทดสอบ: `tests/myresult-comments.test.js`.
 
+381. **Super Admin เห็นคิว L2/L3 โดยไม่ผูกกับผู้ประเมินคนใด (`effectiveResolver` = null, #140) ทำให้พนักงานที่ไม่มี L2/L3 ตัวจริงโผล่เป็น "รอผลประเมิน" ในคิวที่ควรถูกข้าม.** `renderReviewL1Queue` กรอง roster ด้วย `resolveL1Reviewer(emp)` ต้องไม่ null และ `renderReviewQueue` ด้วย `resolveL2Reviewer(emp)` — คนที่ไม่มีผู้ประเมินขั้นนั้นไม่ปรากฏ (ไปประเมินที่ขั้นถัดไปที่มีจริง ผ่านปุ่ม "ประเมิน" ของคิวนั้น/`skipEmptyReviewStages`). ผู้ล็อกอินที่เป็น L2/L3 จริงไม่กระทบ (resolver กรองอยู่แล้ว). ทดสอบ: `tests/admin-queue-skip.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:

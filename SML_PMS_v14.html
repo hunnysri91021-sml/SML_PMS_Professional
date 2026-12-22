@@ -12927,7 +12927,8 @@ function renderReviewL1Queue(){
   const checkedKeys = new Set(getCheckedKeys('reviewl1-chk'));
   const me = CURRENT_SESSION_USER;
   const cycle = getCurrentEvalCycleYear();
-  const fullRoster = me ? buildTierRoster(effectiveResolver(resolveL1Reviewer, me[2]), me[0], 'Submitted', cycle) : [];
+  /* #381: Admin/HR (ไม่ผูกกับผู้ประเมินคนใด) เห็นทุกคน — แต่คนที่ไม่มี L2 ตัวจริงต้องถูกข้ามขั้นนี้ ไม่โผล่ในคิว L2 */
+  const fullRoster = me ? buildTierRoster(effectiveResolver(resolveL1Reviewer, me[2]), me[0], 'Submitted', cycle).filter(r=>!!resolveL1Reviewer(r.emp)) : [];
   const orgRoster = applyOrgFilter('reviewl1','reviewl1Count', fullRoster, renderReviewL1Queue);
   populateReviewManagerFilter('reviewl1Filter', orgRoster, resolveL1Reviewer);
   renderReviewerFilterDiagNote('reviewl1FilterDiag', fullRoster, resolveL1Reviewer, 10, 'หัวหน้าแผนก (L2)');
@@ -13024,7 +13025,8 @@ function renderReviewQueue(){
   const checkedKeys = new Set(getCheckedKeys('review-chk'));
   const me = CURRENT_SESSION_USER;
   const cycle = getCurrentEvalCycleYear();
-  const fullRoster = me ? buildTierRoster(effectiveResolver(resolveL2Reviewer, me[2]), me[0], 'L1Reviewed', cycle) : [];
+  /* #381: คนที่ไม่มี L3 ตัวจริงถูกข้ามขั้นนี้ (ไปขั้น L4) ไม่โผล่ในคิว L3 แม้ผู้ดูเป็น Admin */
+  const fullRoster = me ? buildTierRoster(effectiveResolver(resolveL2Reviewer, me[2]), me[0], 'L1Reviewed', cycle).filter(r=>!!resolveL2Reviewer(r.emp)) : [];
   const orgRoster = applyOrgFilter('review','reviewCount', fullRoster, renderReviewQueue);
   populateReviewManagerFilter('reviewFilter', orgRoster, resolveL2Reviewer);
   renderReviewerFilterDiagNote('reviewFilterDiag', fullRoster, resolveL2Reviewer, 19, 'ผู้ตรวจ MGR (L3)');
