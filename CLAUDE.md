@@ -9093,6 +9093,8 @@ touches employee/attendance/evaluation data.
 
 374. **แก้ใบที่ถูกตีกลับแล้วส่งต่อ → แจ้งผู้ตีกลับว่า "แก้แล้ว รอตรวจซ้ำ" (อีเมล + LINE).** `notifyNextEvaluators()` (ทุกจุดส่งต่อ: ส่งเอง/หน้าต่างสอบทาน/อนุมัติหลายรายการ/ส่งที่พักไว้) เรียก `notifyRejectorsOfResubmit(items)` ก่อน แล้วค่อยแจ้งผู้ประเมินคนถัดไปตามเดิม (ตัวเดิมเปลี่ยนชื่อเป็น `_notifyNextEvaluators`, ผลลัพธ์มี `.resub` และ `nextNotifyToast` ต่อข้อความ). ผู้ตีกลับอ่านจาก `getRejectInfo(key).byCode` (ไม่ใช้ `EVAL_LAST_ACTOR` เพราะถูกทับทุกครั้งที่ push); แจ้งครั้งเดียวต่อการตีกลับ 1 ครั้ง (`resubNotified` ถูกรีเซ็ตเมื่อมีการตีกลับใหม่เพราะ `setRejectInfo` เขียนทับ), ไม่แจ้งถ้าผู้ตีกลับคือคนที่กำลังส่งต่อเอง, ข้ามข้อมูลตีกลับที่เก่ากว่า 14 วัน, ไม่มีอีเมล/Proxy = toast บอกเหตุผลจริง. ไม่ต้อง redeploy Worker. ทดสอบ: `tests/reject-resubmit-notify.test.js`.
 
+375. **ใบที่สถานะในเครื่องก้าวหน้ากว่า Excel (push อนุมัติล้มเหลวเงียบๆ เช่น 90714 ค้าง L1Reviewed ทั้งที่เครื่องผู้อนุมัติเห็น L2Reviewed) ส่งซ้ำเองตอน sync.** `ms365SyncAppraisals()` หลัง merge: ถ้าแถวมีใน Excel แต่ rank ต่ำกว่าในเครื่อง (และ >SelfSubmitted, ไม่ใช่รอบปิด, ไม่ได้กำลัง push) เรียก `pushDraftRowToExcel` ซ้ำ ครั้งละ ≤5 รายการ + log Sync Log. ไม่ฟื้นแถวที่ไม่มีใน Excel (กันแถวที่ Admin ลบ). ทำงานเมื่อเครื่องผู้อนุมัติเปิดหน้าคิว (auto-sync 30 วินาที) หรือ login ใหม่; ถ้าเครื่องนั้นปิดไปแล้ว Admin ยังต้องอนุมัติขั้น 4 แทนสำหรับ 90714. สาเหตุ push ล้มเหลวจริงยังดูได้จาก Sync Log. ทดสอบ: `tests/push-selfheal.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:

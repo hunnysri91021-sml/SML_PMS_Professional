@@ -12323,6 +12323,22 @@ async function ms365SyncAppraisals(silent=true){
         byKey.set(key, r);
       }
     });
+    /* #375: เครื่องนี้ "ก้าวหน้ากว่า" Excel (เช่น push สถานะอนุมัติล้มเหลวเงียบๆ ครั้งก่อน) → ส่งซ้ำเอง ไม่ต้องรอให้ใครกดใหม่
+       เฉพาะแถวที่มีใน Excel อยู่แล้วแต่สถานะต่ำกว่าในเครื่อง (ไม่ฟื้นแถวที่ถูกลบ), รอบที่ปิดแล้วข้าม, ครั้งละไม่เกิน 5 รายการ */
+    const remoteByKey = new Map();
+    rows.forEach(r=>{ if(r && r[0] && r[2] && r[3]) remoteByKey.set(r[0]+'|'+r[2]+'|'+r[3], r); });
+    let healed = 0;
+    for(const d of local){
+      if(healed>=5) break;
+      const k = draftKey(d); const rr = remoteByKey.get(k);
+      if(!rr || pendingPushKeys.has(k) || isCycleLocked(d[2])) continue;
+      const lr = evalStatusRank(d[d.length-1]);
+      if(lr>0.5 && lr>evalStatusRank(rr[rr.length-1]) && byKey.get(k)===d){
+        healed++;
+        if(typeof appendSyncLog==='function') appendSyncLog(`Sync คิวประเมิน: ${d[0]} ในเครื่อง (${d[d.length-1]}) ก้าวหน้ากว่า Excel (${rr[rr.length-1]}) — ส่งซ้ำอัตโนมัติ`, true);
+        pushDraftRowToExcel(d,'ส่งซ้ำอัตโนมัติ');
+      }
+    }
     saveDrafts([...byKey.values()]);
     if(typeof renderWorkflowPages==='function') renderWorkflowPages();
     if(typeof appendSyncLog==='function') appendSyncLog(`Sync คิวประเมิน: ดึงข้อมูล ${rows.length} แถวจาก Excel${silent?' (auto)':''}`, true);
