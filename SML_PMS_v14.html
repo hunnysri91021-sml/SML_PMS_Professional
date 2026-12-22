@@ -16414,6 +16414,8 @@ async function saveReviewerHold(){
   const existing=getDrafts().find(d=>d[0]===code&&d[2]===cycle&&d[3]===lv);
   const curStatus=existing?existing[existing.length-1]:'Draft';
   const STEPNEXT={Draft:'Submitted',SelfSubmitted:'Submitted',Submitted:'L1Reviewed',L1Reviewed:'L2Reviewed'};
+  /* #369: GM ที่เป็นผู้ประเมินคนเดียว (ไม่มี L1/L2/L3 ตัวจริง, #268) ก็บันทึกไว้ก่อนได้ — ตรงกับ submitReviewerForm */
+  if(curStatus==='L2Reviewed' && isSoleGmReviewer(MASTER_USERS.find(u=>u[0]===code), CURRENT_SESSION_USER)) STEPNEXT.L2Reviewed='GMApproved';
   if(curStatus==='SelfSubmitted' && !canActOnSelfSubmitted(MASTER_USERS.find(u=>u[0]===code))){ smlToast('ขั้นนี้เป็นของหัวหน้าหน่วย (L1) ของพนักงานคนนี้เท่านั้น','warn'); return; }
   if(!STEPNEXT[curStatus]){ smlToast('ขั้นตอนนี้ไม่รองรับการบันทึกไว้ก่อนจากหน้าต่างนี้','warn'); return; }
   const emp=MASTER_USERS.find(u=>u[0]===code);

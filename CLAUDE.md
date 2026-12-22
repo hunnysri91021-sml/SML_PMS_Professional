@@ -9081,6 +9081,8 @@ touches employee/attendance/evaluation data.
 
 368. **คอลัมน์ X (คะแนนรวม) ในคิว L2–L4/MD แสดงไม่เป็นรูปแบบเดียวกับ Y/Z ("86.7", "77" ข้าง "71.68") — `yzCells` พิมพ์ X ดิบแต่ format Y/Z เป็น 2 ตำแหน่ง.** แก้ให้ X ใช้ `f()` เดียวกัน (ค่าไม่ใช่ตัวเลข = "—"). ค่าจริงไม่เปลี่ยน (Y+Z=X ตรงทุกแถวในภาพที่ตรวจ) เปลี่ยนเฉพาะการแสดงผล. ข้อสังเกตที่ต้องให้ HR ตรวจกับข้อมูลเวลาจริง: Z=0.00 = วันลารวมเกิน 30 วัน (#362) หรือค่า Z ในใบเก่าไม่ตรง Attendance ล่าสุด (ใช้ปุ่มคำนวณใหม่ที่ Calibration #229).
 
+369. **ปุ่ม "💾 บันทึกไว้ก่อน" ในหน้าต่างสอบทานใช้ไม่ได้ที่ขั้น L2Reviewed (GM ผู้ประเมินคนเดียว).** `saveReviewerHold` มี `STEPNEXT` ไม่ครบ (ไม่มี L2Reviewed) จึงเด้ง "ขั้นตอนนี้ไม่รองรับการบันทึกไว้ก่อน" ทั้งที่ `submitReviewerForm` (#268) รองรับ GM ผู้ประเมินคนเดียวอยู่แล้ว — ตอนนี้เพิ่ม `L2Reviewed→GMApproved` ด้วยเงื่อนไขเดียวกัน (`isSoleGmReviewer`) ใช้กับกรณีแก้คะแนนหลังถูกตีกลับแล้วต้องการบันทึกก่อนส่งต่อ. สถานะไม่เลื่อน ติดธงพัก และ push ขึ้น Appraisals ตามเดิม. ทดสอบ: `tests/hold-sole-gm.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:
