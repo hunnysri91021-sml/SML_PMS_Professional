@@ -6695,7 +6695,7 @@ function renderTeamFromMaster() {
     return `<tr>
       <td>${_canSend?`<input type="checkbox" class="team-chk" value="${_hk}">`:''}</td>
       <td><div class="u-cell"><div class="u-av">${escH(u[1].substr(0,2))}</div>
-        <div><b>${escH(u[1])}</b><small>${escH(u[0])}</small>${_canSend?heldBadge(_hk):''}</div></div></td>
+        <div><b>${escH(u[1])}</b><small>${escH(u[0])}</small>${_canSend?heldBadge(_hk):''}${_hk?rejectedBadgeHtml(_hk):''}</div></div></td>
       <td style="font-size:12px">${escH(u[7])}</td>
       <td style="color:#cbd5e1">—</td>
       <td>${discipline==null?'<span style="color:#cbd5e1">—</span>':'<b>'+discipline+'</b>'}</td>
@@ -12417,6 +12417,45 @@ function recordReject(key, step, reason, noFlag){
   setRejectInfo(key, {reason, by:actor?actor[1]:'', byCode:actor?actor[0]:'', at:new Date().toISOString(), step});
   if(typeof appendAuditLog==='function') appendAuditLog('evaluation','เหตุผลตีกลับ',empCode,reason);
 }
+/* #373: ตีกลับแล้วแจ้งผู้ที่ต้องแก้ทันที (อีเมล + LINE) — ผู้รับ = ผู้ประเมินขั้นที่ใบถูกตีกลับไปอยู่ (resolver ตัวเดียวกับคิว)
+   Draft → พนักงานเจ้าของใบ; Submitted → หัวหน้าแผนก (L2); L1Reviewed → ผู้ตรวจ MGR (L3). ไม่มีอีเมล/LINE = บอกเหตุผลจริง ไม่อ้างว่าแจ้งแล้ว */
+async function notifyRejectTargets(keys, reason){
+  const me = CURRENT_SESSION_USER; const groups = new Map();
+  for(const k of keys){
+    const [code,cycle] = k.split('|');
+    const d = findCurrentCycleDraft(getDrafts(), code, cycle);
+    const st = d ? d[d.length-1] : '';
+    const emp = MASTER_USERS.find(u=>u[0]===code); if(!emp) continue;
+    let who = null, label = '';
+    if(st==='Draft'){ who = emp; label = 'แก้ไขแบบประเมิน'; }
+    else { const n = nextEvaluatorFor(code, st); if(n){ who = n.who; label = n.stageLabel+' (ใหม่)'; } }
+    if(!who || (me && who[0]===me[0])) continue;
+    if(!groups.has(who[0])) groups.set(who[0], { who, label, names:[] });
+    groups.get(who[0]).names.push(emp[1]+' ('+emp[0]+')');
+  }
+  if(!groups.size) return { notified:0, total:0, reason:'ไม่พบผู้ที่ต้องแก้ไข' };
+  let notified=0, firstReason='';
+  for(const g of groups.values()){
+    const subject = '[SML PMS] ใบประเมินถูกตีกลับ '+g.names.length+' รายการ — ต้อง'+g.label;
+    const body = 'มีใบประเมินถูกตีกลับมาให้ท่านดำเนินการ'+g.label+' จำนวน '+g.names.length+' รายการ\n\n'+g.names.join('\n')+'\n\nเหตุผลที่ตีกลับ: '+reason+'\nตีกลับโดย: '+(me?me[1]:'')+'\nวันที่: '+new Date().toLocaleString('th-TH')+'\n\nกรุณาเข้าเว็บ SML PMS เพื่อแก้ไขและส่งใหม่\n(อีเมลนี้ส่งโดยระบบอัตโนมัติ)';
+    let ok=false;
+    if(g.who[15]){
+      const r = await sendEmailToList([g.who], subject, body).catch(()=>({configured:false}));
+      if(r.configured && r.sentCount) ok=true; else if(!firstReason) firstReason = r.configured===false ? 'ยังไม่ได้ตั้งค่า Proxy (Worker)' : (r.reason||'ส่งอีเมลไม่สำเร็จ');
+    } else if(!firstReason) firstReason = g.who[1]+' ไม่มีอีเมลในระบบ';
+    if(g.who[21]){
+      const r2 = await sendLineReminder([g.who], subject+'\nเหตุผล: '+reason).catch(()=>({sent:0}));
+      if(r2.sent) ok=true;
+    }
+    if(ok) notified++;
+  }
+  if(typeof appendAuditLog==='function') appendAuditLog('evaluation','แจ้งผู้ที่ต้องแก้ไขหลังตีกลับ', keys.length+' รายการ','แจ้งสำเร็จ '+notified+'/'+groups.size+' คน');
+  return { notified, total:groups.size, reason:firstReason };
+}
+function rejectNotifyToast(r){
+  if(r.notified) return ' · แจ้งผู้ที่ต้องแก้ '+r.notified+'/'+r.total+' คนแล้ว';
+  return ' · ยังไม่ได้แจ้งผู้ที่ต้องแก้ ('+(r.reason||'ไม่ทราบสาเหตุ')+')';
+}
 function rejectInfoHtml(key){
   const i = getRejectInfo(key);
   if(!i||!i.reason) return '';
@@ -12882,7 +12921,8 @@ async function rejectReviewL1Selected(){
   updateDraftStatus(keys,'Draft');
   keys.forEach(k=>recordReject(k,'RejectedL1Review',_why));
   if(typeof appendAuditLog==='function') appendAuditLog('evaluation','ตีกลับจากสอบทานหัวหน้าแผนก', keys.length+' รายการ', keys.map(k=>k.split('|')[0]).join(', '));
-  smlToast('ตีกลับให้แก้ไข '+keys.length+' รายการ','warn');
+  const _nr = await notifyRejectTargets(keys,_why).catch(()=>({notified:0,reason:'ส่งไม่สำเร็จ'}));
+  smlToast('ตีกลับให้แก้ไข '+keys.length+' รายการ'+rejectNotifyToast(_nr),'warn');
 }
 /* #274: พนักงานที่ไม่มี L1/L2 (หรือ L1–L3) ตัวจริง ไม่มีใครประเมินรอบแรกก่อน — คิว L3/L4 เดิมแสดงแค่ "รอผลประเมิน" ไม่มีปุ่ม ผู้สอบทานที่เป็นผู้ประเมินคนแรกของคนนั้นจึงกดประเมินไม่ได้
    ตอนนี้ถ้าคนนี้ยังไม่ส่ง (ไม่มีใบ/Draft) และผู้ประเมินตามช่องของคิวนี้คือผู้ล็อกอิน และไม่มีผู้สอบทานจริงในขั้นก่อนหน้า → แสดงปุ่ม "ประเมิน" เปิดฟอร์มเดียวกับหน้า 2. ประเมินทีมงาน */
@@ -13005,7 +13045,8 @@ async function rejectReviewSelected(){
   updateDraftStatus(keys,'Submitted');
   keys.forEach(k=>recordReject(k,'RejectedL2Review',_why));
   if(typeof appendAuditLog==='function') appendAuditLog('evaluation','ตีกลับจากสอบทานผู้จัดการส่วน', keys.length+' รายการ', keys.map(k=>k.split('|')[0]).join(', '));
-  smlToast('ตีกลับให้หัวหน้าแผนกสอบทานใหม่ '+keys.length+' รายการ','warn');
+  const _nr = await notifyRejectTargets(keys,_why).catch(()=>({notified:0,reason:'ส่งไม่สำเร็จ'}));
+  smlToast('ตีกลับให้หัวหน้าแผนกสอบทานใหม่ '+keys.length+' รายการ'+rejectNotifyToast(_nr),'warn');
 }
 
 /* ขั้นใหม่ "อนุมัติ GM" (#61) — คั่นระหว่างสอบทาน L2 กับการแจ้งพนักงานรับทราบ อ่านคิวจาก
@@ -13137,7 +13178,8 @@ async function rejectGmSelected(){
   _normKeys.forEach(k=>recordReject(k,'RejectedGmApproval',_why));
   _soleKeys.forEach(k=>recordReject(k,'RejectedGmSole',_why));
   if(typeof appendAuditLog==='function') appendAuditLog('evaluation','ตีกลับจากอนุมัติ GM', keys.length+' รายการ', keys.map(k=>k.split('|')[0]).join(', '));
-  smlToast('ตีกลับให้ผู้จัดการส่วนสอบทานอีกครั้ง '+keys.length+' รายการ','warn');
+  const _nr = await notifyRejectTargets(keys,_why).catch(()=>({notified:0,reason:'ส่งไม่สำเร็จ'}));
+  smlToast('ตีกลับให้ผู้จัดการส่วนสอบทานอีกครั้ง '+keys.length+' รายการ'+rejectNotifyToast(_nr),'warn');
 }
 
 /* 4 ช่อง field index เดียวกับ BELL_CURVE_GROUP_FIELDS (group:3, section:4, division:5, department:6)
@@ -15068,6 +15110,7 @@ function getNotifications(){
   const gmToSend = readyCount(resolveResultSender, 'GMApproved');
   const calibrated = readyCount(null, 'CalibChecked');
   const toCheck = readyCount(null, 'Calibrated');
+  if(me){ const _rj = getDrafts().filter(d=>d[0]===me[0] && needsReconfirm(draftKey(d))).length; if(_rj) items.push({ icon:'↩️', text:`ใบประเมินของคุณถูกตีกลับ ${_rj} รายการ — กรุณาแก้ไขและส่งใหม่`, page:'myeval' }); }
   if(submitted) items.push({ icon:'📝', text:`มีใบประเมิน ${submitted} รายการ รอสอบทานหัวหน้าแผนก`, page:'reviewl1' });
   if(l1reviewed) items.push({ icon:'🔍', text:`มีใบประเมิน ${l1reviewed} รายการ รอสอบทานผู้จัดการส่วน`, page:'review' });
   if(l2reviewed) items.push({ icon:'🏢', text:`มีใบประเมิน ${l2reviewed} รายการ รออนุมัติ GM`, page:'gmapprove' });
@@ -16665,7 +16708,8 @@ async function rejectReviewerForm(){
   updateDraftStatus([draftKey(existing)], step.prev);
   recordReject(draftKey(existing), step.sole ? 'RejectedGmSole' : 'Rejected'+curStatus, _why);
   if(typeof appendAuditLog==='function') appendAuditLog('evaluation', step.label, code, '');
-  smlToast(step.label+'เรียบร้อย','warn');
+  const _nr = await notifyRejectTargets([draftKey(existing)],_why).catch(()=>({notified:0,reason:'ส่งไม่สำเร็จ'}));
+  smlToast(step.label+'เรียบร้อย'+rejectNotifyToast(_nr),'warn');
   closeM();
 }
 
