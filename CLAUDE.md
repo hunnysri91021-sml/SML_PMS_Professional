@@ -9087,6 +9087,8 @@ touches employee/attendance/evaluation data.
 
 371. **L3 (ผู้ตรวจ MGR) แก้คะแนนได้หลังส่งต่อแล้วจนกว่า L4 จะอนุมัติ (ต่อจาก #370 ที่ทำให้ L4).** แถว "ดูแบบฟอร์ม" ในคิว L3 (`renderReviewQueue`) ที่ใบยังอยู่ `L2Reviewed` และผู้ดูเป็น L3 ของคนนั้น (`resolveL2Reviewer`) หรือ Admin มีปุ่ม "✏️ แก้ไขคะแนน" เรียก `openGmEditForm(...,'L3')` — ใช้ `openGmEditForm/saveGmEdit` ตัวเดียวกับ L4 โดยมีตัวแปร `gmEditTier` ('L3'|'L4') ตัดสินผู้มีสิทธิ์ ป้ายปุ่ม เหตุผล/Audit Log/อีเมลแจ้งผู้ประเมินก่อนหน้า (step Approvals ยังเป็น `GMEdit` ซึ่ง `ms365SyncRejectFlags` ข้ามอยู่แล้ว). บังคับเหตุผล ≥5 ตัวอักษร สถานะไม่เลื่อน. ยังไม่ทำให้คิว L2 (`reviewl1`) ทำนองเดียวกัน. ไม่ต้อง redeploy Worker. ทดสอบ: `tests/l3-edit.test.js`.
 
+372. **L2 (หัวหน้าแผนก) แก้คะแนนหลังส่งต่อได้จนกว่า L3 จะส่งต่อ + ป้าย "↩️ ตีกลับประเมินใหม่" ที่แถวผู้ประเมินที่ต้องแก้ (ต่อจาก #371).** `openGmEditForm/saveGmEdit` รองรับ tier `L2` (ใบสถานะ `L1Reviewed`, ผู้มีสิทธิ์ = `resolveL1Reviewer` หรือ Admin) ผ่านตาราง `GM_EDIT_STAGE` (L2→L1Reviewed, L3/L4→L2Reviewed); สถานะไม่เลื่อน, ต้องมีเหตุผล, แจ้งอีเมลผู้ประเมินก่อนหน้าที่ลงนามถึงขั้นนั้น. ปุ่มอยู่ที่แถว "ดูแบบฟอร์ม" ของคิว L2. กติกาตีกลับถอย 1 ขั้นมีอยู่แล้ว (L2→Draft, L3→Submitted, L4→L1Reviewed; บังคับเหตุผล #259) — เพิ่ม `rejectedBadgeHtml(key)` (ธง needsReconfirm + เหตุผลจาก `getRejectInfo`) แสดงในชื่อของแถวที่รอทำ (คิว L2/L3/L4) ให้เห็นทันทีว่าใบถูกตีกลับ. หน้า "2. ประเมินทีมงาน" ยังไม่มีป้ายนี้ (ใช้แบนเนอร์ในฟอร์มเดิม). ไม่ต้อง redeploy Worker. ทดสอบ: `tests/l2-edit-reject-badge.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:

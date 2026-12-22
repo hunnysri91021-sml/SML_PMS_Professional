@@ -1789,6 +1789,7 @@ img,svg,canvas{max-width:100%}
 #mReview .md-f #reviewerSubmitBtn{min-width:190px;font-size:15px}
 #mReview .md-f .btn:disabled{background:#e2e8f0 !important;color:#475569 !important;border-color:#cbd5e1 !important;cursor:not-allowed;opacity:1}
 @media(max-width:700px){#mReview .md-f .btn,#mReview .md-f #reviewerSubmitBtn{flex:1 1 calc(50% - 10px);min-width:0}#mReview .md-f .btn:first-child{margin-right:0;flex-basis:100%}}
+.rej-badge{display:inline-block;margin-top:3px;padding:2px 8px;border-radius:999px;background:#fff1f2;color:#be123c;border:1px solid #fecdd3;font-size:11px;font-weight:700}.rej-badge small{display:block;font-weight:500;color:#9f1239;max-width:240px;white-space:normal}
 </style>
 </head>
 <body>
@@ -12421,6 +12422,13 @@ function rejectInfoHtml(key){
   if(!i||!i.reason) return '';
   return '<br><b>เหตุผลที่ตีกลับ'+(i.by?' (โดย '+escH(i.by)+')':'')+':</b> '+escH(i.reason);
 }
+/* #372: ป้ายสถานะ "ตีกลับประเมินใหม่" ที่แถวของผู้ประเมินที่ต้องแก้ (ใช้ธง needsReconfirm เดียวกับ #133/#259) */
+function rejectedBadgeHtml(key){
+  if(!needsReconfirm(key)) return '';
+  const i=getRejectInfo(key);
+  const why=(i&&i.reason)?escH(i.reason):'';
+  return '<div class="rej-badge" title="'+(i&&i.by?'ตีกลับโดย '+escH(i.by):'')+'">↩️ ตีกลับประเมินใหม่'+(why?'<small>'+why+'</small>':'')+'</div>';
+}
 const REJECT_STEP_TARGET = { RejectedSelfSubmitted:'Draft', RejectedL1Review:'Draft', RejectedSubmitted:'Draft', RejectedL2Review:'Submitted', RejectedL1Reviewed:'Submitted', RejectedGmApproval:'L1Reviewed', RejectedL2Reviewed:'L1Reviewed', RejectedGmSole:'Draft' };
 /* ธง "ถูกตีกลับ" เดิมอยู่ในเครื่องที่กดตีกลับเท่านั้น → ผู้ประเมินที่เปิดจากเครื่องอื่นไม่ถูกบังคับ.
    อ่านจาก Approvals: แถวล่าสุดของ empCode|cycle เป็น Rejected* และใบยังอยู่สถานะปลายทางของการตีกลับนั้น
@@ -12835,10 +12843,10 @@ function renderReviewL1Queue(){
         <td><div class="u-cell"><div class="u-av">${(name||'').substr(0,2)}</div><div><b>${name}</b><small>${code}</small>${disputeBadgeHtml(code)}</div></div></td>
         <td style="font-size:12px">${dept}</td>
         <td style="text-align:center">${yzCells(d)}</td>
-        <td><button class="btn btn-sm btn-p" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button> <button class="btn btn-sm" onclick="printSingleDraft('${code}','${escJs(d[2])}','${escJs(d[3])}')" title="Export ใบประเมินนี้เป็น PDF">🖨️ PDF</button>${isAdminOrSysadmin()?` <button class="btn btn-sm btn-dg" onclick="deleteDraftByKey('${draftKey(d)}')" title="ลบใบประเมินทั้งใบ (Admin/HR เท่านั้น)">🗑️</button>`:''}</td></tr>`;
+        <td><button class="btn btn-sm btn-p" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button> ${(d[d.length-1]==='L1Reviewed' && (isAdminOrSysadmin()||(me&&(resolveL1Reviewer(r.emp)||{})[0]===me[0])))?`<button class="btn btn-sm" title="แก้ไขคะแนน (ต้องระบุเหตุผล และระบบแจ้งผู้ประเมินก่อนหน้า) — ใช้ได้จนกว่า L3 จะส่งต่อ" onclick="openGmEditForm('${escJs(d[3])}','${name}','${code}','${escJs(d[2])}','L2')">✏️ แก้ไขคะแนน</button> `:''}<button class="btn btn-sm" onclick="printSingleDraft('${code}','${escJs(d[2])}','${escJs(d[3])}')" title="Export ใบประเมินนี้เป็น PDF">🖨️ PDF</button>${isAdminOrSysadmin()?` <button class="btn btn-sm btn-dg" onclick="deleteDraftByKey('${draftKey(d)}')" title="ลบใบประเมินทั้งใบ (Admin/HR เท่านั้น)">🗑️</button>`:''}</td></tr>`;
     }
     return `<tr><td><input type="checkbox" class="reviewl1-chk" value="${draftKey(d)}">${heldBadge(draftKey(d))}</td>
-      <td><div class="u-cell"><div class="u-av">${(name||'').substr(0,2)}</div><div><b>${name}</b><small>${code}</small>${disputeBadgeHtml(code)}</div></div></td>
+      <td><div class="u-cell"><div class="u-av">${(name||'').substr(0,2)}</div><div><b>${name}</b><small>${code}</small>${disputeBadgeHtml(code)}${rejectedBadgeHtml(draftKey(d))}</div></div></td>
       <td style="font-size:12px">${dept}</td>
       <td style="text-align:center">${yzCells(d)}</td>
       <td><button class="btn btn-sm btn-p" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}')">สอบทานแบบฟอร์ม</button> <button class="btn btn-sm" onclick="printSingleDraft('${code}','${escJs(d[2])}','${escJs(d[3])}')" title="Export ใบประเมินนี้เป็น PDF">🖨️ PDF</button>${isAdminOrSysadmin()?` <button class="btn btn-sm btn-dg" onclick="deleteDraftByKey('${draftKey(d)}')" title="ลบใบประเมินทั้งใบ (Admin/HR เท่านั้น)">🗑️</button>`:''}</td></tr>`;
@@ -12935,7 +12943,7 @@ function renderReviewQueue(){
         <td><button class="btn btn-sm btn-p" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button> ${(d[d.length-1]==='L2Reviewed' && (isAdminOrSysadmin()||(me&&(resolveL2Reviewer(r.emp)||{})[0]===me[0])))?`<button class="btn btn-sm" title="แก้ไขคะแนน (ต้องระบุเหตุผล และระบบแจ้งผู้ประเมินก่อนหน้า) — ใช้ได้จนกว่า L4 จะอนุมัติ" onclick="openGmEditForm('${escJs(d[3])}','${name}','${code}','${escJs(d[2])}','L3')">✏️ แก้ไขคะแนน</button> `:''}<button class="btn btn-sm" onclick="printSingleDraft('${code}','${escJs(d[2])}','${escJs(d[3])}')" title="Export ใบประเมินนี้เป็น PDF">🖨️ PDF</button>${isAdminOrSysadmin()?` <button class="btn btn-sm btn-dg" onclick="deleteDraftByKey('${draftKey(d)}')" title="ลบใบประเมินทั้งใบ (Admin/HR เท่านั้น)">🗑️</button>`:''}</td></tr>`;
     }
     return `<tr><td><input type="checkbox" class="review-chk" value="${draftKey(d)}">${heldBadge(draftKey(d))}</td>
-      <td><div class="u-cell"><div class="u-av">${(name||'').substr(0,2)}</div><div><b>${name}</b><small>${code}</small>${disputeBadgeHtml(code)}</div></div></td>
+      <td><div class="u-cell"><div class="u-av">${(name||'').substr(0,2)}</div><div><b>${name}</b><small>${code}</small>${disputeBadgeHtml(code)}${rejectedBadgeHtml(draftKey(d))}</div></div></td>
       <td style="font-size:12px">${dept}</td>
       <td style="text-align:center">${yzCells(d)}</td>
       <td><button class="btn btn-sm btn-p" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}')">สอบทานแบบฟอร์ม</button> <button class="btn btn-sm" onclick="printSingleDraft('${code}','${escJs(d[2])}','${escJs(d[3])}')" title="Export ใบประเมินนี้เป็น PDF">🖨️ PDF</button>${isAdminOrSysadmin()?` <button class="btn btn-sm btn-dg" onclick="deleteDraftByKey('${draftKey(d)}')" title="ลบใบประเมินทั้งใบ (Admin/HR เท่านั้น)">🗑️</button>`:''}</td></tr>`;
@@ -13038,7 +13046,7 @@ function renderGmApproveQueue(){
         <td><button class="btn btn-sm btn-p" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button> <button class="btn btn-sm" onclick="printSingleDraft('${code}','${escJs(d[2])}','${escJs(d[3])}')" title="Export ใบประเมินนี้เป็น PDF">🖨️ PDF</button>${isAdminOrSysadmin()?` <button class="btn btn-sm btn-dg" onclick="deleteDraftByKey('${draftKey(d)}')" title="ลบใบประเมินทั้งใบ (Admin/HR เท่านั้น)">🗑️</button>`:''}</td></tr>`;
     }
     return `<tr><td><input type="checkbox" class="gm-chk" value="${draftKey(d)}"></td>
-      <td><div class="u-cell"><div class="u-av">${(name||'').substr(0,2)}</div><div><b>${name}</b><small>${code}</small>${disputeBadgeHtml(code)}</div></div></td>
+      <td><div class="u-cell"><div class="u-av">${(name||'').substr(0,2)}</div><div><b>${name}</b><small>${code}</small>${disputeBadgeHtml(code)}${rejectedBadgeHtml(draftKey(d))}</div></div></td>
       <td style="font-size:12px">${dept}</td>
       <td style="text-align:center">${yzCells(d)}</td>
       <td>${isSoleGmReviewer(r.emp,me)?`<button class="btn btn-sm btn-p" title="คุณเป็นผู้ประเมินคนเดียวของพนักงานคนนี้ — ให้คะแนน/แก้ไขแล้วอนุมัติได้ในฟอร์ม" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}',false)">ประเมิน/อนุมัติในฟอร์ม</button> `:`<button class="btn btn-sm" title="L4 แก้ไขคะแนนได้ — ต้องระบุเหตุผล และระบบแจ้งผู้ประเมินก่อนหน้า" onclick="openGmEditForm('${escJs(d[3])}','${name}','${code}','${escJs(d[2])}')">✏️ แก้ไขคะแนน</button> `}<button class="btn btn-sm btn-p" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button> <button class="btn btn-sm" onclick="printSingleDraft('${code}','${escJs(d[2])}','${escJs(d[3])}')" title="Export ใบประเมินนี้เป็น PDF">🖨️ PDF</button>${isAdminOrSysadmin()?` <button class="btn btn-sm btn-dg" onclick="deleteDraftByKey('${draftKey(d)}')" title="ลบใบประเมินทั้งใบ (Admin/HR เท่านั้น)">🗑️</button>`:''}</td></tr>`;
@@ -16473,6 +16481,7 @@ function isSoleGmReviewer(emp, me){
 /* #369: L4 (GM) แก้คะแนนได้ทุกกรณี (ไม่เฉพาะผู้ประเมินคนเดียว) — ต้องระบุเหตุผล, สถานะยังอยู่ L2Reviewed (L4 ยังอนุมัติด้วยปุ่มที่หน้ารายการตามเดิม),
    บันทึกเหตุผลในความเห็น/Approvals(step GMEdit)/Audit Log และแจ้งอีเมลผู้ประเมินก่อนหน้าทุกคนที่เคยลงนามใบนี้ */
 let gmEditTier='L4';
+const GM_EDIT_STAGE={L2:'L1Reviewed',L3:'L2Reviewed',L4:'L2Reviewed'};
 function openGmEditForm(lv,name,code,cycle,tier){
   gmEditTier=tier||'L4';
   openReviewerForm(lv,name,code,'',cycle,false);
@@ -16487,9 +16496,9 @@ async function saveGmEdit(){
   const cfg=LEVEL_CONFIG[lv];
   if(!code||!cycle||!lv||!cfg){ smlToast('ไม่พบข้อมูลพนักงานสำหรับฟอร์มนี้','warn'); return; }
   const me=CURRENT_SESSION_USER; const emp=MASTER_USERS.find(u=>u[0]===code);
-  const tier=gmEditTier; const gm=emp?(tier==='L3'?resolveL2Reviewer(emp):resolveGmReviewer(emp)):null;
+  const tier=gmEditTier; const st0=GM_EDIT_STAGE[tier]||'L2Reviewed'; const gm=emp?(tier==='L2'?resolveL1Reviewer(emp):tier==='L3'?resolveL2Reviewer(emp):resolveGmReviewer(emp)):null;
   if(!(isAdminOrSysadmin() || (gm && me && gm[0]===me[0]))){ smlToast('เฉพาะผู้ประเมิน '+tier+' ของพนักงานคนนี้เท่านั้นที่แก้ไขในขั้นนี้ได้','warn'); return; }
-  const ok=await guardFreshStatus([code+'|'+cycle+'|'+lv],'L2Reviewed');
+  const ok=await guardFreshStatus([code+'|'+cycle+'|'+lv],st0);
   if(!ok.length){ closeM(); return; }
   const table=document.querySelector('#reviewerFormArea .reviewer-table');
   const rows=table?[...table.querySelectorAll('tbody tr')]:[];
@@ -16503,15 +16512,15 @@ async function saveGmEdit(){
   const reason=(prompt('ระบุเหตุผลที่ '+tier+' แก้ไขคะแนน (บังคับ อย่างน้อย 5 ตัวอักษร)\nเหตุผลจะถูกบันทึกในประวัติและส่งอีเมลแจ้งผู้ประเมินก่อนหน้า')||'').trim();
   if(reason.length<5){ smlToast('ยกเลิก — ต้องระบุเหตุผลอย่างน้อย 5 ตัวอักษร (ไม่ได้บันทึก)','warn'); return; }
   const empName=emp?emp[1]:code;
-  const payload=[code,empName,cycle,lv,...m,...l,y,z,x,gradeFromX(x),'L2Reviewed'];
+  const payload=[code,empName,cycle,lv,...m,...l,y,z,x,gradeFromX(x),st0];
   const priorCodes=new Set();
-  ['Submitted','L1Reviewed','L2Reviewed'].forEach(st=>{ const sg=getStageSigner(code,cycle,st); if(sg&&sg.code&&sg.code!==(me&&me[0])) priorCodes.add(sg.code); });
+  ['Submitted','L1Reviewed','L2Reviewed'].filter(st=>evalStatusRank(st)<=evalStatusRank(st0)).forEach(st=>{ const sg=getStageSigner(code,cycle,st); if(sg&&sg.code&&sg.code!==(me&&me[0])) priorCodes.add(sg.code); });
   const la=getEvalLastActor(code,cycle); if(la&&la.code&&la.code!==(me&&me[0])) priorCodes.add(la.code);
   saveEvaluationLocal(payload);
   if(typeof pushDraftRowToExcel==='function') pushDraftRowToExcel(payload,tier+' แก้ไขคะแนน');
   const byName=me?me[1]:'';
   const diff=(!isNaN(oldX)&&oldX!==x)?`คะแนนรวม X: ${oldX.toFixed(2)} → ${x.toFixed(2)}`:'คะแนนรวมไม่เปลี่ยน';
-  if(typeof saveEvalCommentStage==='function') saveEvalCommentStage(code,cycle,'L2Reviewed',{by:byName,byCode:me?me[0]:'',byRole:me?me[2]:'',strength:'',dev:'['+tier+' แก้ไขคะแนน] เหตุผล: '+reason});
+  if(typeof saveEvalCommentStage==='function') saveEvalCommentStage(code,cycle,st0,{by:byName,byCode:me?me[0]:'',byRole:me?me[2]:'',strength:'',dev:'['+tier+' แก้ไขคะแนน] เหตุผล: '+reason});
   const cfgm=loadMs365Config();
   if(isMs365Configured(cfgm)){
     graphAddTableRow('Approvals',[code,empName,cycle,'GMEdit',byName,new Date().toISOString(),'| เหตุผลแก้ไข '+tier+': '+reason+' ('+diff+')'])
@@ -16521,7 +16530,7 @@ async function saveGmEdit(){
   appendAuditLog('evaluation',tier+' แก้ไขคะแนน (ยังไม่อนุมัติ)',code,empName+' — '+diff+' | เหตุผล: '+reason);
   let sent=0, failed=[];
   for(const c of priorCodes){
-    const r=await notifyPrevEvaluatorOfEdit([code,empName,cycle],{code:c,step:'L2Reviewed'},{by:byName+' ('+tier+')',reason,diff}).catch(e=>({sent:false,reason:String(e&&e.message||e)}));
+    const r=await notifyPrevEvaluatorOfEdit([code,empName,cycle],{code:c,step:st0},{by:byName+' ('+tier+')',reason,diff}).catch(e=>({sent:false,reason:String(e&&e.message||e)}));
     if(r.sent) sent++; else failed.push((MASTER_USERS.find(u=>u[0]===c)||[])[1]||c);
   }
   smlToast(`บันทึกการแก้ไขโดย ${tier} แล้ว — ${diff}`+(priorCodes.size?` · แจ้งอีเมลผู้ประเมินก่อนหน้า ${sent}/${priorCodes.size} คน`+(failed.length?` (ไม่สำเร็จ: ${failed.join(', ')} — ไม่มีอีเมล/ยังไม่ตั้ง Proxy)`:''):' · ไม่พบผู้ประเมินก่อนหน้าที่ต้องแจ้ง')+' · ใบยังรออนุมัติที่หน้า L4','ok');
