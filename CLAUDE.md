@@ -9101,6 +9101,8 @@ touches employee/attendance/evaluation data.
 
 378. **ใบพิมพ์/PDF แสดงความเห็นผู้ประเมินทุกขั้น + Export รายงานมีคะแนนดิบ.** `buildPrintCommentsHtml(code,cycle)` (อ่าน `getEvalComments`, escape ด้วย `escH`, ชื่อผู้เขียน+วันที่, ไม่มีความเห็น = ว่าง #14) ใช้ใน `printEvalForm` (ต่อท้ายส่วนที่ 3) และ `buildEvalPrintPage` (คิว PDF/พิมพ์รวม — มีความเห็นจึงแทรก "ส่วนที่ 3 ความเห็นผู้ประเมิน" แล้วเลื่อนเกรด/ลงนามเป็น 4/5; ไม่มี = เลขเดิม 3/4 ไม่ให้ลำดับขาด #179). `exportIndividualSummary` ต่อท้าย (ไม่สลับคอลัมน์เดิม) "คะแนนดิบรวม" + ข้อ 1–10 + ภาวะผู้นำ 1–4 อ่านจาก d[4..17]; คนไม่มีใบเว้นว่าง. ทดสอบ: `tests/print-comments-rawexport.test.js`.
 
+379. **ส่วนที่ 2 (ความเห็นและแผนพัฒนา) ในหน้าต่างสอบทานแสดงความเห็นของผู้ประเมินทุกคนครบ.** `buildPrevCommentsHtml(code,cycle,inSection)` ย้ายมาอยู่ใต้หัวข้อ "ส่วนที่ 2" (เดิมลอยอยู่เหนือหัวข้อ), แสดงทุกรายการของทุกขั้น พร้อมชื่อ+บทบาท+วันที่, ช่องจุดเด่น/พัฒนาที่ว่างแสดง "—" (เดิมซ่อนทั้งบรรทัด จึงเหมือนข้อมูลหาย), escape ด้วย `escH`. ใช้ร่วมกับหน้าประเมินตนเอง (ไม่ส่ง inSection = หัวข้อเดิม). ทดสอบ: `tests/section2-all-comments.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:

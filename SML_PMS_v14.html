@@ -13877,24 +13877,26 @@ function buildPrintCommentsHtml(empCode, cycle){
   if(!items.length) return '';
   return `<div class="print-comments"><div style="font-size:7.5pt;font-weight:800;color:#0f2f6a;margin:3px 0 2px">ความเห็นผู้ประเมิน (ทุกขั้นตอน)</div>${items.join('')}</div>`;
 }
-function buildPrevCommentsHtml(empCode, cycle){
+function buildPrevCommentsHtml(empCode, cycle, inSection){
   if(typeof getEvalComments!=='function') return '';
   const stages = getEvalComments(empCode, cycle);
   const order = ['Submitted','L1Reviewed','L2Reviewed','GMApproved'];
+  const roleTh = r => (typeof NAV_ROLE_LABEL!=='undefined' && NAV_ROLE_LABEL[r]) || '';
   const rows = order.filter(s=>Array.isArray(stages[s]) && stages[s].length).map(s=>{
     const label = EVAL_COMMENT_STAGE_LABEL[s] || s;
-    const entries = stages[s].map(c=>{
+    return stages[s].filter(c=>c.strength||c.dev).map(c=>{
       const dateStr = c.at ? new Date(c.at).toLocaleString('th-TH') : '';
-      return `<div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin-bottom:8px;font-size:13px">
-        <div style="display:flex;justify-content:space-between;gap:8px"><b>${label} — ${escH(c.by||'—')}</b><small style="color:#94a3b8;white-space:nowrap">${dateStr}</small></div>
-        ${c.strength?`<div style="margin-top:4px"><span style="color:#64748b">จุดเด่น/ผลงาน:</span> ${escH(c.strength)}</div>`:''}
-        ${c.dev?`<div style="margin-top:4px"><span style="color:#64748b">สิ่งที่ควรพัฒนา:</span> ${escH(c.dev)}</div>`:''}
+      const rl = roleTh(c.byRole);
+      return `<div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin-bottom:8px;font-size:13px;background:#f8fafc">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${escH(label)} — ${escH(c.by||'—')}${rl?` <span style="font-weight:400;color:#64748b">(${escH(rl)})</span>`:''}</b><small style="color:#94a3b8;white-space:nowrap">${escH(dateStr)}</small></div>
+        <div style="margin-top:4px"><span style="color:#64748b">จุดเด่น/ผลงาน:</span> ${c.strength?escH(c.strength):'<span style="color:#94a3b8">—</span>'}</div>
+        <div style="margin-top:4px"><span style="color:#64748b">สิ่งที่ควรพัฒนา:</span> ${c.dev?escH(c.dev):'<span style="color:#94a3b8">—</span>'}</div>
       </div>`;
     }).join('');
-    return entries;
   }).join('');
   if(!rows) return '';
-  return `<div class="review-section-title">ความเห็นจากผู้ประเมินก่อนหน้า</div><div style="margin-bottom:14px">${rows}</div>`;
+  const head = inSection ? '<div style="font-size:12px;font-weight:700;color:#0f2f6a;margin:4px 0 6px">ความเห็นที่ผู้ประเมินแต่ละคนบันทึกไว้ (ครบทุกคน)</div>' : '<div class="review-section-title">ความเห็นจากผู้ประเมินก่อนหน้า</div>';
+  return `${head}<div style="margin-bottom:14px">${rows}</div>`;
 }
 /* ผู้ใช้ขอ "ทำ sync ขั้น excel" — ดึงกลับจากตาราง Approvals เดียวกับ #39/#96 (ไม่สร้างตารางใหม่) comment
    ของผู้ประเมินฝังอยู่ในคอลัมน์ Comment ด้วย prefix "| ความเห็นผู้ประเมิน:" (คนละ prefix กับ "| หมายเหตุ:"
@@ -16248,8 +16250,8 @@ function openReviewerForm(lv,name,code,position,cycle,viewOnly){
       <div id="reviewKpiCard" style="display:${(LEVEL_CONFIG[lv]?.Kpct||0)>0?'':'none'}"><span>KPI (${cfg.kpct||0}%)</span><b id="reviewKpi">0.00</b></div>
       <div class="total"><span>X = Y + Z + KPI</span><b id="reviewX">${zr.score.toFixed(2)}</b></div>
     </div>
-    ${typeof buildPrevCommentsHtml==='function' ? buildPrevCommentsHtml(code, currentReviewerCycle) : ''}
     <div class="review-section-title">📝 ส่วนที่ 2 — ความคิดเห็นและแผนพัฒนา</div>
+    ${typeof buildPrevCommentsHtml==='function' ? buildPrevCommentsHtml(code, currentReviewerCycle, true) : ''}
     <div class="grid g2"><div class="fg"><label>จุดเด่น / ผลงาน</label><textarea id="reviewStrength" rows="3" placeholder="ระบุผลงานและพฤติกรรมที่โดดเด่น"></textarea></div><div class="fg"><label>สิ่งที่ควรพัฒนา</label><textarea id="reviewDev" rows="3" placeholder="ระบุสิ่งที่ควรพัฒนา / แผนพัฒนา"></textarea></div></div>
     ${isAdminOrSysadmin()?`<div class="review-section-title">⚠️ ใบเตือน / หมายเหตุวินัย (HR บันทึกได้ก่อนถึง Calibration)</div>
     <div class="fg"><textarea id="reviewHrNote" rows="2" placeholder="ใบเตือน/หมายเหตุวินัยของรอบนี้ (ว่าง = ไม่มี)">${escH(getEvalHrNote(code+'|'+currentReviewerCycle))}</textarea><button class="btn btn-sm" style="margin-top:6px" onclick="saveHrNoteFromReviewer()">💾 บันทึกใบเตือน/หมายเหตุ</button></div>`:''}
