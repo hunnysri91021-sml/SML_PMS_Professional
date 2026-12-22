@@ -9,6 +9,6 @@ const {chromium}=require('playwright');
   localStorage.setItem(MS365_LOCAL_DRAFT_KEY,JSON.stringify([d]));
   let cap=null; window.downloadCsv=(n,h,rows)=>{cap={h,rows};}; exportIndividualSummary(); return cap;
  });
- const ok=r&&r.h.length===10&&r.h[0]==='รหัสพนักงาน'&&r.h[9]==='สถานะ'&&!r.h.some(x=>/ลากิจ|ลาป่วย|สาย/.test(x))&&r.rows.every(x=>x.length===10);
+ const ok=r&&r.h.length===25&&r.h[0]==='รหัสพนักงาน'&&r.h[9]==='สถานะ'&&r.h[10]==='คะแนนดิบรวม'&&!r.h.some(x=>/ลากิจ|ลาป่วย|สาย/.test(x))&&r.rows.every(x=>x.length===25);
  console.log(ok&&!errs.length?'PASS':'FAIL',JSON.stringify(r&&r.h),errs); await b.close(); process.exit(ok&&!errs.length?0:1);
 })();
