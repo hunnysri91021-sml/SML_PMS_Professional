@@ -2305,6 +2305,7 @@ img,svg,canvas{max-width:100%}
     </div>
 
     <div class="card" id="myResultApproverCard" style="display:none"><div class="card-h"><h3>ผู้ลงนามอนุมัติ</h3></div><div class="card-b" id="myResultApproverArea"></div></div>
+    <div class="card" id="myResultCommentsCard" style="display:none"><div class="card-h"><h3>💬 ความเห็นและแผนพัฒนาจากผู้ประเมิน</h3></div><div class="card-b" id="myResultCommentsArea"></div></div>
   </section>
 
   <!-- ========== TEAM (L1) ========== -->
@@ -7020,6 +7021,7 @@ function renderMyResult(){
       ? myDrafts.slice().sort((a,b)=>Number(b[2])-Number(a[2])).map(d=>`<tr><td><b>รอบ ${escH(d[2])}</b></td><td>—</td><td>—</td><td>${myResultStatusLabel(d[d.length-1])}</td></tr>`).join('')
       : '<tr><td colspan="4" style="text-align:center;color:#94a3b8;padding:16px">ยังไม่มีประวัติ</td></tr>';
     approverCard.style.display='none';
+    { const cc=document.getElementById('myResultCommentsCard'); if(cc) cc.style.display='none'; }
     return;
   }
   emptyEl.style.display='none';
@@ -7089,6 +7091,13 @@ function renderMyResult(){
     <div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px"><b>ผลการปฏิบัติงาน Y</b><span>${Y.toFixed(2)}</span></div><div class="pg"><i class="ok" style="width:${Math.min(100,Y)}%"></i></div></div>
     <div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px"><b>เวลาทำงาน Z</b><span>${Z.toFixed(2)}</span></div><div class="pg"><i class="ok" style="width:${Math.min(100,Z)}%"></i></div></div>${kpiRow}
     <div class="kv" style="border-top:2px solid #0f172a;margin-top:14px;padding-top:12px"><span style="font-weight:700;color:#0f172a">คะแนนรวม X = Y + Z${showKpi?' + KPI':''}</span><b style="font-size:19px;color:#2563eb">${X.toFixed(2)}</b></div>`;
+
+  /* #380: ความเห็นผู้ประเมินทุกคนของรอบนี้ (ผ่าน builder เดียวกับหน้าอื่น) — แสดงเฉพาะเมื่อมีความเห็นจริง */
+  try{
+    const cm = (typeof buildPrevCommentsHtml==='function') ? buildPrevCommentsHtml(me[0], latest[2], true) : '';
+    const cCard = document.getElementById('myResultCommentsCard');
+    if(cCard){ cCard.style.display = cm ? '' : 'none'; document.getElementById('myResultCommentsArea').innerHTML = cm; }
+  }catch(e){}
 
   document.getElementById('myResultHistoryRows').innerHTML = myDrafts.length
     ? myDrafts.slice().sort((a,b)=>Number(b[2])-Number(a[2])).map(d=>{

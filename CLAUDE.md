@@ -9103,6 +9103,8 @@ touches employee/attendance/evaluation data.
 
 379. **ส่วนที่ 2 (ความเห็นและแผนพัฒนา) ในหน้าต่างสอบทานแสดงความเห็นของผู้ประเมินทุกคนครบ.** `buildPrevCommentsHtml(code,cycle,inSection)` ย้ายมาอยู่ใต้หัวข้อ "ส่วนที่ 2" (เดิมลอยอยู่เหนือหัวข้อ), แสดงทุกรายการของทุกขั้น พร้อมชื่อ+บทบาท+วันที่, ช่องจุดเด่น/พัฒนาที่ว่างแสดง "—" (เดิมซ่อนทั้งบรรทัด จึงเหมือนข้อมูลหาย), escape ด้วย `escH`. ใช้ร่วมกับหน้าประเมินตนเอง (ไม่ส่ง inSection = หัวข้อเดิม). ทดสอบ: `tests/section2-all-comments.test.js`.
 
+380. **หน้า "8. ผลประเมิน" ของพนักงานแสดงความเห็นผู้ประเมินทุกคน (ตามที่ผู้ใช้ยืนยัน) ต่อจาก #379.** การ์ด `#myResultCommentsCard` ใช้ `buildPrevCommentsHtml(me[0], รอบ, true)` ตัวเดียวกับหน้าอื่น (ชื่อ/บทบาท/วันที่ ครบทุกขั้น, escape แล้ว) ซ่อนเมื่อไม่มีความเห็นหรือยังไม่มีผลที่เปิดให้เห็น. ความเห็นเป็นของรอบล่าสุดที่เห็นผลได้ (`hasVisibleResult`, หลัง GM ส่งผล) เท่านั้น. ทดสอบ: `tests/myresult-comments.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:
