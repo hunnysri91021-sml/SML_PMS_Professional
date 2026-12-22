@@ -1781,6 +1781,14 @@ img,svg,canvas{max-width:100%}
 .att-search input:focus{outline:2px solid #6366f1;outline-offset:1px;border-color:#6366f1}
 .att-search span{font-size:12px;color:#64748b}
 @media (max-width:700px){.att-mn-grid{grid-template-columns:minmax(0,1fr)}.att-mn-row.att-mn-row1{grid-template-columns:minmax(0,1fr)}}
+
+/* #369: ปุ่มท้ายหน้าต่างสอบทาน — ใหญ่ขึ้น กดง่าย ติดขอบล่างตอนเลื่อน ปุ่มที่ยังกดไม่ได้อ่านออก */
+#mReview .md-f{position:sticky;bottom:0;z-index:5;flex-wrap:wrap;gap:10px;padding:14px 18px;background:#fff;box-shadow:0 -6px 14px rgba(15,23,42,.08)}
+#mReview .md-f .btn{min-height:44px;padding:10px 18px;font-size:14px;font-weight:700;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+#mReview .md-f .btn:first-child{margin-right:auto;font-weight:600}
+#mReview .md-f #reviewerSubmitBtn{min-width:190px;font-size:15px}
+#mReview .md-f .btn:disabled{background:#e2e8f0 !important;color:#475569 !important;border-color:#cbd5e1 !important;cursor:not-allowed;opacity:1}
+@media(max-width:700px){#mReview .md-f .btn,#mReview .md-f #reviewerSubmitBtn{flex:1 1 calc(50% - 10px);min-width:0}#mReview .md-f .btn:first-child{margin-right:0;flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -3972,7 +3980,7 @@ const GRAPH_SCOPES  = ["Files.ReadWrite", "Sites.ReadWrite.All", "User.Read"];
 <div class="ov" id="mReview"><div class="md reviewer-md" style="max-width:1120px">
   <div class="md-h"><div><h3 id="reviewerTitle">📋 แบบประเมินสำหรับผู้ประเมิน</h3><small id="reviewerSubtitle" style="color:#7b8796">แบบฟอร์มจะเปลี่ยนตามระดับของผู้ถูกประเมิน</small></div><button class="x" onclick="closeM()">×</button></div>
   <div class="md-b" id="reviewerFormArea"></div>
-  <div class="md-f"><button class="btn" onclick="closeM()">ปิด</button><button class="btn btn-dg" onclick="clearReviewerForm()">🗑️ ล้างคะแนน</button><button class="btn btn-dg" onclick="rejectReviewerForm()">↩️ ตีกลับ</button><button class="btn btn-p" id="reviewerConfirmBtn" style="display:none" onclick="confirmReviewerReconfirm()">✓ ยืนยันว่าตรวจสอบแล้ว</button><button class="btn btn-p" id="reviewerHoldBtn" onclick="saveReviewerHold()">💾 บันทึกไว้ก่อน (ยังไม่ส่ง)</button><button class="btn btn-ok" id="reviewerSubmitBtn" onclick="submitReviewerForm()">✅ ยืนยันและส่งให้ผู้ประเมินคนถัดไป</button></div>
+  <div class="md-f"><button class="btn" onclick="closeM()">ปิด</button><button class="btn btn-dg" onclick="clearReviewerForm()">🗑️ ล้างคะแนน</button><button class="btn btn-dg" onclick="rejectReviewerForm()">↩️ ตีกลับ</button><button class="btn btn-p" id="reviewerConfirmBtn" style="display:none" onclick="confirmReviewerReconfirm()">✓ ยืนยันว่าตรวจสอบแล้ว</button><button class="btn btn-p" id="reviewerGmEditBtn" style="display:none" onclick="saveGmEdit()" title="L4 แก้ไขคะแนนแล้วบันทึก — ต้องระบุเหตุผล และระบบจะแจ้งผู้ประเมินก่อนหน้า">✏️ บันทึกการแก้ไข (L4)</button><button class="btn btn-p" id="reviewerHoldBtn" onclick="saveReviewerHold()" title="เก็บคะแนนไว้ก่อน ยังไม่ส่งต่อ">💾 บันทึกไว้ก่อน</button><button class="btn btn-ok" id="reviewerSubmitBtn" onclick="submitReviewerForm()" title="ส่งใบนี้ให้ผู้ประเมินคนถัดไป (ส่งแล้วแก้ไขไม่ได้)">✅ ยืนยันและส่งต่อ</button></div>
 </div></div>
 
 <div class="ov" id="mSubmit"><div class="md" style="max-width:440px">
@@ -10484,7 +10492,7 @@ function nextNotifyToast(r){
   if(r.notified) return ' · แจ้งผู้ประเมินคนถัดไปแล้ว '+r.notified+'/'+r.total+' คน';
   return ' · ยังไม่ได้แจ้งผู้ประเมินคนถัดไป ('+(r.reason||'ไม่ทราบสาเหตุ')+')';
 }
-async function notifyPrevEvaluatorOfEdit(payload, prevActor){
+async function notifyPrevEvaluatorOfEdit(payload, prevActor, extra){
   const cfg = loadMs365Config();
   if(!isWorkerConfigured(cfg)) return { sent:false, reason:'ยังไม่ได้ตั้งค่า Proxy (MS365)' };
   if(!prevActor || !prevActor.code) return { sent:false, reason:'ไม่พบผู้ดำเนินการก่อนหน้า' };
@@ -10493,7 +10501,7 @@ async function notifyPrevEvaluatorOfEdit(payload, prevActor){
   const [empCode, empName, cycle] = payload;
   const stepLabel = {Submitted:'ส่งแบบประเมิน', L1Reviewed:'สอบทานหัวหน้าแผนก', L2Reviewed:'สอบทาน L2', RejectedL2Review:'ตีกลับจากสอบทาน L2', GMApproved:'อนุมัติ GM', ResultSent:'ส่งผลให้พนักงาน', RejectedGmApproval:'ตีกลับจากอนุมัติ GM', Acknowledged:'รับทราบผลการประเมิน', Calibrated:'Calibration', Approved:'อนุมัติขั้นสุดท้าย', RejectedFinalApproval:'ตีกลับจากอนุมัติขั้นสุดท้าย'}[prevActor.step] || prevActor.step;
   const subject = `[SML PMS] ใบประเมินที่ท่านดำเนินการไปถูกแก้ไข — ${empName} (${empCode})`;
-  const body = `ใบประเมินของ ${empName} (${empCode}) รอบ ${cycle} ซึ่งท่านเคยดำเนินการ (${stepLabel}) ไว้ก่อนหน้านี้ ถูกแก้ไขและบันทึกใหม่แล้ว\n\nวันที่แก้ไข: ${new Date().toLocaleString('th-TH')}\n\nกรุณาเข้าเว็บ SML PMS เพื่อตรวจสอบข้อมูลล่าสุดอีกครั้ง\n\n(อีเมลนี้ส่งโดยระบบอัตโนมัติ กรุณาอย่าตอบกลับอีเมลฉบับนี้)`;
+  const body = `ใบประเมินของ ${empName} (${empCode}) รอบ ${cycle} ซึ่งท่านเคยดำเนินการ (${stepLabel}) ไว้ก่อนหน้านี้ ถูกแก้ไขและบันทึกใหม่แล้ว\n\nวันที่แก้ไข: ${new Date().toLocaleString('th-TH')}\n\n${extra&&extra.by?`ผู้แก้ไข: ${extra.by}${extra.reason?'\nเหตุผล: '+extra.reason:''}${extra.diff?'\n'+extra.diff:''}\n\n`:''}กรุณาเข้าเว็บ SML PMS เพื่อตรวจสอบข้อมูลล่าสุดอีกครั้ง\n\n(อีเมลนี้ส่งโดยระบบอัตโนมัติ กรุณาอย่าตอบกลับอีเมลฉบับนี้)`;
   try{
     await workerFetch(cfg, '/send-mail', { method:'POST', body: JSON.stringify({ toEmail: actorEmp[15], toName: actorEmp[1], subject, body }) });
     return { sent:true, to: actorEmp[1] };
@@ -12426,7 +12434,7 @@ async function ms365SyncRejectFlags(silent=true){
     rows.forEach(r=>{
       const code=String(r[0]??'').trim(), cycle=String(r[2]??'').trim(), step=String(r[3]??'').trim(), at=String(r[5]??'');
       if(!code||!cycle||!step||!at) return;
-      if(/^AttReport/.test(step)) return; /* #343: คำร้องข้อมูลเวลาไม่ใช่ขั้นอนุมัติ — ห้ามบังแถว Rejected* ล่าสุด */
+      if(/^(AttReport|GMEdit)/.test(step)) return; /* #343: คำร้องข้อมูลเวลาไม่ใช่ขั้นอนุมัติ — ห้ามบังแถว Rejected* ล่าสุด */
       const k=code+'|'+cycle;
       if(!latest[k] || new Date(at)>new Date(latest[k].at)) latest[k]={step,at,by:String(r[4]??''),comment:String(r[6]??'')};
     });
@@ -13033,7 +13041,7 @@ function renderGmApproveQueue(){
       <td><div class="u-cell"><div class="u-av">${(name||'').substr(0,2)}</div><div><b>${name}</b><small>${code}</small>${disputeBadgeHtml(code)}</div></div></td>
       <td style="font-size:12px">${dept}</td>
       <td style="text-align:center">${yzCells(d)}</td>
-      <td>${isSoleGmReviewer(r.emp,me)?`<button class="btn btn-sm btn-p" title="คุณเป็นผู้ประเมินคนเดียวของพนักงานคนนี้ — ให้คะแนน/แก้ไขแล้วอนุมัติได้ในฟอร์ม" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}',false)">ประเมิน/อนุมัติในฟอร์ม</button> `:''}<button class="btn btn-sm btn-p" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button> <button class="btn btn-sm" onclick="printSingleDraft('${code}','${escJs(d[2])}','${escJs(d[3])}')" title="Export ใบประเมินนี้เป็น PDF">🖨️ PDF</button>${isAdminOrSysadmin()?` <button class="btn btn-sm btn-dg" onclick="deleteDraftByKey('${draftKey(d)}')" title="ลบใบประเมินทั้งใบ (Admin/HR เท่านั้น)">🗑️</button>`:''}</td></tr>`;
+      <td>${isSoleGmReviewer(r.emp,me)?`<button class="btn btn-sm btn-p" title="คุณเป็นผู้ประเมินคนเดียวของพนักงานคนนี้ — ให้คะแนน/แก้ไขแล้วอนุมัติได้ในฟอร์ม" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}',false)">ประเมิน/อนุมัติในฟอร์ม</button> `:`<button class="btn btn-sm" title="L4 แก้ไขคะแนนได้ — ต้องระบุเหตุผล และระบบแจ้งผู้ประเมินก่อนหน้า" onclick="openGmEditForm('${escJs(d[3])}','${name}','${code}','${escJs(d[2])}')">✏️ แก้ไขคะแนน</button> `}<button class="btn btn-sm btn-p" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button> <button class="btn btn-sm" onclick="printSingleDraft('${code}','${escJs(d[2])}','${escJs(d[3])}')" title="Export ใบประเมินนี้เป็น PDF">🖨️ PDF</button>${isAdminOrSysadmin()?` <button class="btn btn-sm btn-dg" onclick="deleteDraftByKey('${draftKey(d)}')" title="ลบใบประเมินทั้งใบ (Admin/HR เท่านั้น)">🗑️</button>`:''}</td></tr>`;
   }).join('') : '<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:16px">ไม่มีพนักงานในสังกัดที่รออนุมัติ GM</td></tr>';
   restoreCheckedKeys('gm-chk', checkedKeys);
   /* #238: ตารางที่ 2 — GM อนุมัติแล้ว รอ "ยืนยันส่งผลให้พนักงาน" (สถานะ GMApproved) + ที่ส่งแล้ว (ResultSent ขึ้นไป) แสดงสถานะ */
@@ -16058,6 +16066,7 @@ function openReviewerForm(lv,name,code,position,cycle,viewOnly){
      ทิ้งเพื่อให้ยังล้าง/คืนสถานะปุ่มได้ถ้าหน้าต่างถูกเปิดซ้ำในบริบทที่ต่างกัน */
   const footerBtns = document.querySelectorAll('#mReview .md-f .btn-dg, #mReview .md-f .btn-ok, #mReview .md-f #reviewerHoldBtn');
   footerBtns.forEach(b => { b.style.display = viewOnly ? 'none' : ''; });
+  { const _g=document.getElementById('reviewerGmEditBtn'); if(_g) _g.style.display='none'; }
   /* เดิมไม่เคยรับ/จำ cycle เลย — ปุ่ม "บันทึกและส่งต่อ"/"ตีกลับ" ในหน้าต่างนี้จึงไม่มีทางรู้ว่ากำลัง
      แก้ไข/อนุมัติใบของรอบไหน (CLAUDE.md #108's ชุดเดียวกัน ตามด้วยการเชื่อมปุ่มให้ทำงานจริงด้านล่าง) */
   currentReviewerCycle = cycle || ((typeof getCurrentEvalCycleYear==='function') ? getCurrentEvalCycleYear() : '2569');
@@ -16460,6 +16469,62 @@ async function sendHeldTeamSelected(){
 function isSoleGmReviewer(emp, me){
   return !!(emp && me && typeof resolveGmReviewer==='function' && (resolveGmReviewer(emp)||{})[0]===me[0]
     && !resolveL1Reviewer(emp) && !resolveL2Reviewer(emp));
+}
+/* #369: L4 (GM) แก้คะแนนได้ทุกกรณี (ไม่เฉพาะผู้ประเมินคนเดียว) — ต้องระบุเหตุผล, สถานะยังอยู่ L2Reviewed (L4 ยังอนุมัติด้วยปุ่มที่หน้ารายการตามเดิม),
+   บันทึกเหตุผลในความเห็น/Approvals(step GMEdit)/Audit Log และแจ้งอีเมลผู้ประเมินก่อนหน้าทุกคนที่เคยลงนามใบนี้ */
+function openGmEditForm(lv,name,code,cycle){
+  openReviewerForm(lv,name,code,'',cycle,false);
+  const q=id=>document.getElementById(id);
+  ['reviewerHoldBtn','reviewerSubmitBtn','reviewerConfirmBtn'].forEach(id=>{ const e=q(id); if(e) e.style.display='none'; });
+  const g=q('reviewerGmEditBtn'); if(g) g.style.display='';
+  const t=q('reviewerSubtitle'); if(t) t.textContent=(t.textContent||'')+' · โหมดแก้ไขโดย L4 (ต้องระบุเหตุผล)';
+}
+async function saveGmEdit(){
+  const code=currentReviewerCode, cycle=currentReviewerCycle, lv=currentReviewerLevel;
+  if(cycleLockedBlock(cycle,'บันทึกไม่ได้')) return;
+  const cfg=LEVEL_CONFIG[lv];
+  if(!code||!cycle||!lv||!cfg){ smlToast('ไม่พบข้อมูลพนักงานสำหรับฟอร์มนี้','warn'); return; }
+  const me=CURRENT_SESSION_USER; const emp=MASTER_USERS.find(u=>u[0]===code);
+  const gm=emp?resolveGmReviewer(emp):null;
+  if(!(isAdminOrSysadmin() || (gm && me && gm[0]===me[0]))){ smlToast('เฉพาะผู้อนุมัติ L4 ของพนักงานคนนี้เท่านั้นที่แก้ไขในขั้นนี้ได้','warn'); return; }
+  const ok=await guardFreshStatus([code+'|'+cycle+'|'+lv],'L2Reviewed');
+  if(!ok.length){ closeM(); return; }
+  const table=document.querySelector('#reviewerFormArea .reviewer-table');
+  const rows=table?[...table.querySelectorAll('tbody tr')]:[];
+  const scores=rows.map(r=>{const n=parseFloat(r.querySelector('.review-got')?.textContent);return isNaN(n)?0:n;});
+  if(!rows.length||scores.some(x=>!x)){ smlToast('กรุณาให้คะแนนครบทุกข้อก่อนบันทึก','warn'); return; }
+  const existing=getDrafts().find(d=>d[0]===code&&d[2]===cycle&&d[3]===lv);
+  if(!existing){ smlToast('ไม่พบใบประเมินนี้','warn'); return; }
+  const m=scores.slice(0,10), l=cfg.leaderShow?scores.slice(10,14):[null,null,null,null];
+  const y=parseFloat(document.getElementById('reviewY')?.textContent||'0'), z=currentReviewerZ||0, x=parseFloat(document.getElementById('reviewX')?.textContent||'0');
+  const oldX=Number(existing[existing.length-3]);
+  const reason=(prompt('ระบุเหตุผลที่ L4 แก้ไขคะแนน (บังคับ อย่างน้อย 5 ตัวอักษร)\nเหตุผลจะถูกบันทึกในประวัติและส่งอีเมลแจ้งผู้ประเมินก่อนหน้า')||'').trim();
+  if(reason.length<5){ smlToast('ยกเลิก — ต้องระบุเหตุผลอย่างน้อย 5 ตัวอักษร (ไม่ได้บันทึก)','warn'); return; }
+  const empName=emp?emp[1]:code;
+  const payload=[code,empName,cycle,lv,...m,...l,y,z,x,gradeFromX(x),'L2Reviewed'];
+  const priorCodes=new Set();
+  ['Submitted','L1Reviewed','L2Reviewed'].forEach(st=>{ const sg=getStageSigner(code,cycle,st); if(sg&&sg.code&&sg.code!==(me&&me[0])) priorCodes.add(sg.code); });
+  const la=getEvalLastActor(code,cycle); if(la&&la.code&&la.code!==(me&&me[0])) priorCodes.add(la.code);
+  saveEvaluationLocal(payload);
+  if(typeof pushDraftRowToExcel==='function') pushDraftRowToExcel(payload,'L4 แก้ไขคะแนน');
+  const byName=me?me[1]:'';
+  const diff=(!isNaN(oldX)&&oldX!==x)?`คะแนนรวม X: ${oldX.toFixed(2)} → ${x.toFixed(2)}`:'คะแนนรวมไม่เปลี่ยน';
+  if(typeof saveEvalCommentStage==='function') saveEvalCommentStage(code,cycle,'L2Reviewed',{by:byName,byCode:me?me[0]:'',byRole:me?me[2]:'',strength:'',dev:'[L4 แก้ไขคะแนน] เหตุผล: '+reason});
+  const cfgm=loadMs365Config();
+  if(isMs365Configured(cfgm)){
+    graphAddTableRow('Approvals',[code,empName,cycle,'GMEdit',byName,new Date().toISOString(),'| เหตุผลแก้ไข L4: '+reason+' ('+diff+')'])
+      .then(()=>appendSyncLog(`Push การแก้ไขโดย L4 (${code}) เข้า Approvals`,true))
+      .catch(err=>appendSyncLog(`Push การแก้ไขโดย L4 (${code}) ไม่สำเร็จ: `+(err?.message||err),false));
+  } else appendSyncLog('Push การแก้ไขโดย L4: ยังไม่ได้ตั้งค่า MS365 (บันทึกเฉพาะเครื่องนี้)',false);
+  appendAuditLog('evaluation','L4 แก้ไขคะแนน (ยังไม่อนุมัติ)',code,empName+' — '+diff+' | เหตุผล: '+reason);
+  let sent=0, failed=[];
+  for(const c of priorCodes){
+    const r=await notifyPrevEvaluatorOfEdit([code,empName,cycle],{code:c,step:'L2Reviewed'},{by:byName+' (L4)',reason,diff}).catch(e=>({sent:false,reason:String(e&&e.message||e)}));
+    if(r.sent) sent++; else failed.push((MASTER_USERS.find(u=>u[0]===c)||[])[1]||c);
+  }
+  smlToast(`บันทึกการแก้ไขโดย L4 แล้ว — ${diff}`+(priorCodes.size?` · แจ้งอีเมลผู้ประเมินก่อนหน้า ${sent}/${priorCodes.size} คน`+(failed.length?` (ไม่สำเร็จ: ${failed.join(', ')} — ไม่มีอีเมล/ยังไม่ตั้ง Proxy)`:''):' · ไม่พบผู้ประเมินก่อนหน้าที่ต้องแจ้ง')+' · ใบยังรออนุมัติที่หน้า L4','ok');
+  closeM();
+  if(typeof renderWorkflowPages==='function') renderWorkflowPages();
 }
 async function submitReviewerForm(){
   const code = currentReviewerCode, cycle = currentReviewerCycle, lv = currentReviewerLevel;
