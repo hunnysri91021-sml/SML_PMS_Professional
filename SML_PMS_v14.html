@@ -12008,6 +12008,7 @@ function recalcKpiScoreForRecord(empCode, cycle, quiet){
    localStorage (MS365_LOCAL_DRAFT_KEY) เท่านั้น — ไม่มี graphDeleteTableRow() อยู่ในโค้ดนี้เลย
    (#39 เคยระบุไว้แล้วสำหรับ deleteIdp()) ถ้าใบนี้เคย push ขึ้น Excel ไปแล้ว (Appraisals/Approvals)
    แถวที่ค้างอยู่ใน Excel จะไม่ถูกลบตามไปด้วย ต้องลบเองใน Excel ถ้าต้องการ */
+function isSuperAdmin(){ return !!(CURRENT_SESSION_USER && CURRENT_SESSION_USER[2]==='sysadmin'); }
 function isAdminOrSysadmin(){
   const role = (CURRENT_SESSION_USER && CURRENT_SESSION_USER[2]) || '';
   return ['admin','sysadmin'].includes(role);
@@ -16597,8 +16598,9 @@ async function saveGmEdit(){
   const cfg=LEVEL_CONFIG[lv];
   if(!code||!cycle||!lv||!cfg){ smlToast('ไม่พบข้อมูลพนักงานสำหรับฟอร์มนี้','warn'); return; }
   const me=CURRENT_SESSION_USER; const emp=MASTER_USERS.find(u=>u[0]===code);
-  const tier=gmEditTier; const st0=GM_EDIT_STAGE[tier]||'L2Reviewed'; const gm=emp?(tier==='L2'?resolveL1Reviewer(emp):tier==='L3'?resolveL2Reviewer(emp):resolveGmReviewer(emp)):null;
-  if(!(isAdminOrSysadmin() || (gm && me && gm[0]===me[0]))){ smlToast('เฉพาะผู้ประเมิน '+tier+' ของพนักงานคนนี้เท่านั้นที่แก้ไขในขั้นนี้ได้','warn'); return; }
+  const tier=gmEditTier; const _ex0=getDrafts().find(d=>d[0]===code&&d[2]===cycle&&d[3]===lv);
+  const st0=tier==='SA'?(_ex0?_ex0[_ex0.length-1]:'Draft'):(GM_EDIT_STAGE[tier]||'L2Reviewed'); const gm=emp?(tier==='L2'?resolveL1Reviewer(emp):tier==='L3'?resolveL2Reviewer(emp):resolveGmReviewer(emp)):null;
+  if(tier==='SA' ? !isSuperAdmin() : !(isAdminOrSysadmin() || (gm && me && gm[0]===me[0]))){ smlToast('เฉพาะผู้ประเมิน '+tier+' ของพนักงานคนนี้เท่านั้นที่แก้ไขในขั้นนี้ได้','warn'); return; }
   const ok=await guardFreshStatus([code+'|'+cycle+'|'+lv],st0);
   if(!ok.length){ closeM(); return; }
   const table=document.querySelector('#reviewerFormArea .reviewer-table');
@@ -16613,7 +16615,9 @@ async function saveGmEdit(){
   const reason=(prompt('ระบุเหตุผลที่ '+tier+' แก้ไขคะแนน (บังคับ อย่างน้อย 5 ตัวอักษร)\nเหตุผลจะถูกบันทึกในประวัติและส่งอีเมลแจ้งผู้ประเมินก่อนหน้า')||'').trim();
   if(reason.length<5){ smlToast('ยกเลิก — ต้องระบุเหตุผลอย่างน้อย 5 ตัวอักษร (ไม่ได้บันทึก)','warn'); return; }
   const empName=emp?emp[1]:code;
-  const payload=[code,empName,cycle,lv,...m,...l,y,z,x,gradeFromX(x),st0];
+  /* #377: Super Admin แก้ใบที่ผ่าน Calibration แล้ว — คงเกรดเดิม (ห้ามทับด้วยเกรดชั่วคราว) */
+  const keepGrade=tier==='SA'&&evalStatusRank(st0)>=evalStatusRank('Calibrated');
+  const payload=[code,empName,cycle,lv,...m,...l,y,z,x,keepGrade?existing[existing.length-2]:gradeFromX(x),st0];
   const priorCodes=new Set();
   ['Submitted','L1Reviewed','L2Reviewed'].filter(st=>evalStatusRank(st)<=evalStatusRank(st0)).forEach(st=>{ const sg=getStageSigner(code,cycle,st); if(sg&&sg.code&&sg.code!==(me&&me[0])) priorCodes.add(sg.code); });
   const la=getEvalLastActor(code,cycle); if(la&&la.code&&la.code!==(me&&me[0])) priorCodes.add(la.code);
@@ -16634,9 +16638,34 @@ async function saveGmEdit(){
     const r=await notifyPrevEvaluatorOfEdit([code,empName,cycle],{code:c,step:st0},{by:byName+' ('+tier+')',reason,diff}).catch(e=>({sent:false,reason:String(e&&e.message||e)}));
     if(r.sent) sent++; else failed.push((MASTER_USERS.find(u=>u[0]===c)||[])[1]||c);
   }
-  smlToast(`บันทึกการแก้ไขโดย ${tier} แล้ว — ${diff}`+(priorCodes.size?` · แจ้งอีเมลผู้ประเมินก่อนหน้า ${sent}/${priorCodes.size} คน`+(failed.length?` (ไม่สำเร็จ: ${failed.join(', ')} — ไม่มีอีเมล/ยังไม่ตั้ง Proxy)`:''):' · ไม่พบผู้ประเมินก่อนหน้าที่ต้องแจ้ง')+' · ใบยังรออนุมัติที่หน้า L4','ok');
+  smlToast(`บันทึกการแก้ไขโดย ${tier} แล้ว — ${diff}`+(priorCodes.size?` · แจ้งอีเมลผู้ประเมินก่อนหน้า ${sent}/${priorCodes.size} คน`+(failed.length?` (ไม่สำเร็จ: ${failed.join(', ')} — ไม่มีอีเมล/ยังไม่ตั้ง Proxy)`:''):' · ไม่พบผู้ประเมินก่อนหน้าที่ต้องแจ้ง')+(tier==='SA'?' · สถานะใบไม่เปลี่ยน ('+st0+')':' · ใบยังรออนุมัติที่หน้า L4'),'ok');
   closeM();
   if(typeof renderWorkflowPages==='function') renderWorkflowPages();
+}
+/* #377: ปุ่มพิเศษ Super Admin (sysadmin) — ตีกลับใบประเมินย้อนไปขั้นใดก็ได้ (ไม่จำกัดแค่ถอย 1 ขั้น) ต้องระบุเหตุผล */
+async function superReturnDraft(code,cycle,lv){
+  if(!isSuperAdmin()){ smlToast('เฉพาะ Super Admin เท่านั้น','warn'); return; }
+  if(cycleLockedBlock(cycle,'ตีกลับไม่ได้')) return;
+  const d=getDrafts().find(x=>x[0]===code&&x[2]===cycle&&x[3]===lv);
+  if(!d){ smlToast('ไม่พบใบประเมินนี้','warn'); return; }
+  const cur=d[d.length-1], cr=evalStatusRank(cur);
+  const opts=EVAL_STATUS_ORDER.filter(st=>evalStatusRank(st)<cr);
+  if(!opts.length){ smlToast('ใบนี้อยู่ขั้นแรกสุดแล้ว ไม่มีขั้นให้ตีกลับ','warn'); return; }
+  const emp=MASTER_USERS.find(u=>u[0]===code);
+  const pick=prompt('ตีกลับใบของ '+(emp?emp[1]:code)+' (ตอนนี้: '+cur+')\nพิมพ์เลขขั้นที่ต้องการตีกลับไป:\n'+opts.map((st,i)=>(i+1)+' = '+st).join('\n'));
+  if(pick===null) return;
+  const target=opts[parseInt(pick,10)-1];
+  if(!target){ smlToast('เลขขั้นไม่ถูกต้อง — ยังไม่ได้ตีกลับ','warn'); return; }
+  const reason=askRejectReason(1); if(reason===null) return;
+  if(!confirm('ยืนยันตีกลับ '+(emp?emp[1]:code)+' จาก '+cur+' → '+target+' ?')) return;
+  const key=draftKey(d);
+  if(cr>=evalStatusRank('Calibrated') && evalStatusRank(target)<evalStatusRank('Calibrated')){ const ds=getDrafts(); const dd=ds.find(x=>draftKey(x)===key); if(dd){ dd[dd.length-2]=gradeFromX(Number(dd[dd.length-3])); saveDrafts(ds); } }
+  recordReject(key,'RejectedSuper',reason);
+  if(typeof appendAuditLog==='function') appendAuditLog('evaluation','Super Admin ตีกลับ',code,(emp?emp[1]:code)+' — '+cur+' → '+target+' | เหตุผล: '+reason);
+  updateDraftStatus([key],target);
+  let n=null; try{ n=await notifyRejectTargets([key],reason); }catch(e){}
+  smlToast('Super Admin ตีกลับแล้ว '+cur+' → '+target+(n&&n.notified?' · แจ้งผู้ที่ต้องแก้ '+n.notified+' คน':''),'ok');
+  if(typeof renderAllDrafts==='function') renderAllDrafts();
 }
 async function submitReviewerForm(){
   const code = currentReviewerCode, cycle = currentReviewerCycle, lv = currentReviewerLevel;
@@ -17020,7 +17049,7 @@ function renderAllDrafts(){
     if(!d) return `<tr style="background:#f8fafc"><td>${escH(u[0])}</td><td>${escH(u[1])}</td><td>${escH(u[6])}</td><td>${escH(cyV||getCurrentEvalCycleYear())}</td><td>—</td><td><span style="color:#94a3b8">⚪ ยังไม่มีใบประเมิน</span></td><td>—</td><td>—</td><td>—</td><td></td></tr>`;
     const n=d.length;
     const nm=u?u[1]:(d[1]||'');
-    return `<tr><td>${escH(d[0])}</td><td>${escH(nm)}${u?'':' <small style="color:#dc2626">(ไม่พบในระบบ)</small>'}</td><td>${escH(u?u[6]:'')}</td><td>${escH(d[2])}</td><td>${escH(d[3])}</td><td>${CYCLE_PARTICIPANT_STATUS_TH[d[n-1]]||escH(d[n-1])}</td><td>${escH(d[n-5])}</td><td>${escH(d[n-4])}</td><td>${escH(d[n-3])}</td><td><button class="btn" onclick="openReviewerForm('${escJs(d[3])}','${escJs(nm)}','${escJs(d[0])}','${escJs(u?u[7]:'')}','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button></td></tr>`;
+    return `<tr><td>${escH(d[0])}</td><td>${escH(nm)}${u?'':' <small style="color:#dc2626">(ไม่พบในระบบ)</small>'}</td><td>${escH(u?u[6]:'')}</td><td>${escH(d[2])}</td><td>${escH(d[3])}</td><td>${CYCLE_PARTICIPANT_STATUS_TH[d[n-1]]||escH(d[n-1])}</td><td>${escH(d[n-5])}</td><td>${escH(d[n-4])}</td><td>${escH(d[n-3])}</td><td><button class="btn" onclick="openReviewerForm('${escJs(d[3])}','${escJs(nm)}','${escJs(d[0])}','${escJs(u?u[7]:'')}','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button>${isSuperAdmin()?` <button class="btn" title="Super Admin: แก้ไขคะแนนได้ทุกสถานะ (ต้องระบุเหตุผล)" onclick="openGmEditForm('${escJs(d[3])}','${escJs(nm)}','${escJs(d[0])}','${escJs(d[2])}','SA')">✏️ แก้ไข (Super)</button> <button class="btn btn-dg" title="Super Admin: ตีกลับไปขั้นใดก็ได้" onclick="superReturnDraft('${escJs(d[0])}','${escJs(d[2])}','${escJs(d[3])}')">↩️ ตีกลับ (Super)</button>`:''}</td></tr>`;
   }).join(''):'<tr><td colspan="10" style="text-align:center;color:#94a3b8;padding:18px">ไม่พบรายการ</td></tr>';
 }
 async function adSyncAllDrafts(){ if(typeof ms365SyncAppraisals==='function') await ms365SyncAppraisals(false); renderAllDrafts(); }

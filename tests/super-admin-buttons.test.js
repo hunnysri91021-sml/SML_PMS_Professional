@@ -1,0 +1,51 @@
+/* #377: ปุ่มพิเศษ Super Admin — แก้ไขคะแนนได้ทุกสถานะ + ตีกลับไปขั้นใดก็ได้ (ต้องมีเหตุผล) */
+const {open,ok,done,INJECT}=require('./helpers');
+(async()=>{
+  const {b,p,errs}=await open();
+  await p.evaluate(INJECT);
+  const r=await p.evaluate(async()=>{
+    __mockGraph(); window.confirm=()=>true; window.isWorkerConfigured=()=>false;
+    const cy=getCurrentEvalCycleYear();
+    const sa=__emp('SA1',{name:'ซูเปอร์',role:'sysadmin'});
+    const ad=__emp('AD1',{name:'แอดมิน',role:'admin'});
+    __emp('E1',{name:'พนักงาน1',role:'emp',level:'of'});
+    __draft('E1','Calibrated',80,{level:'of'});
+    const stOf=()=>{const d=getDrafts().find(x=>x[0]==='E1');return d[d.length-1];};
+    const out={};
+    __login(ad); renderAllDrafts();
+    out.adminNoBtn=!document.getElementById('adRows').innerHTML.includes('(Super)');
+    window.prompt=()=>'1'; await superReturnDraft('E1',cy,'of');
+    out.adminBlocked=stOf()==='Calibrated';
+    __login(sa); renderAllDrafts();
+    out.saBtns=document.getElementById('adRows').innerHTML.includes('✏️ แก้ไข (Super)')&&document.getElementById('adRows').innerHTML.includes('↩️ ตีกลับ (Super)');
+    const g0=(()=>{const d=getDrafts().find(x=>x[0]==='E1');return d[d.length-2];})();
+    openGmEditForm('of','พนักงาน1','E1',cy,'SA');
+    document.querySelectorAll('#reviewerFormArea .reviewer-table tbody tr').forEach(tr=>{const bt=tr.querySelector('.review-score'); if(bt) bt.click();});
+    window.prompt=()=>'ab'; await saveGmEdit();
+    out.shortReasonNoChange=stOf()==='Calibrated';
+    window.prompt=()=>'แก้ตามหลักฐานที่ได้รับ'; openGmEditForm('of','พนักงาน1','E1',cy,'SA');
+    document.querySelectorAll('#reviewerFormArea .reviewer-table tbody tr').forEach(tr=>{const bt=tr.querySelector('.review-score'); if(bt) bt.click();});
+    await saveGmEdit();
+    const d1=getDrafts().find(x=>x[0]==='E1');
+    out.statusKept=d1[d1.length-1]==='Calibrated'; out.gradeKept=d1[d1.length-2]===g0;
+    out.auditEdit=JSON.stringify(getAuditLog()).includes('SA แก้ไขคะแนน');
+    /* ตีกลับ: เลือก 1 = Draft (ขั้นแรก) */
+    let n=0; window.prompt=()=>{ n++; return n===1?'1':'ขอแก้ข้อมูลใหม่ทั้งหมด'; };
+    await superReturnDraft('E1',cy,'of');
+    out.returned=stOf();
+    out.flag=needsReconfirm('E1|'+cy+'|of');
+    out.auditRet=JSON.stringify(getAuditLog()).includes('Super Admin ตีกลับ');
+    return out;
+  });
+  console.log(JSON.stringify(r));
+  ok(r.adminNoBtn,'Admin ทั่วไปไม่เห็นปุ่ม Super');
+  ok(r.adminBlocked,'Admin ทั่วไปเรียกตีกลับพิเศษไม่ได้');
+  ok(r.saBtns,'Super Admin เห็นปุ่มแก้ไข/ตีกลับ');
+  ok(r.shortReasonNoChange,'เหตุผลสั้น = ไม่บันทึก');
+  ok(r.statusKept&&r.gradeKept,'แก้คะแนนแล้วสถานะและเกรดจริงไม่เปลี่ยน');
+  ok(r.auditEdit,'Audit Log การแก้ไข');
+  ok(r.returned==='Draft','ตีกลับข้ามหลายขั้นไป Draft ได้ '+r.returned);
+  ok(r.flag&&r.auditRet,'ตั้งธงตีกลับ + Audit Log');
+  ok(errs.length===0,'no page errors '+errs.join('|'));
+  await b.close(); done();
+})();
