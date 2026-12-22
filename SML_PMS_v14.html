@@ -10458,7 +10458,48 @@ function nextEvaluatorFor(empCode, status){
   const who = m[0](emp);
   return who ? { who, stageLabel:m[1], emp } : null;
 }
+/* #374: แก้ใบที่ถูกตีกลับแล้วส่งต่อ → แจ้งผู้ตีกลับว่า "แก้แล้ว รอตรวจซ้ำ" (อีเมล + LINE) — ครั้งเดียวต่อการตีกลับ 1 ครั้ง
+   อ่านผู้ตีกลับจาก getRejectInfo (byCode) ไม่ผ่าน EVAL_LAST_ACTOR (ถูกทับทุกครั้งที่ push) */
+async function notifyRejectorsOfResubmit(items){
+  const me = CURRENT_SESSION_USER; const groups = new Map(); const infoKeys = [];
+  for(const it of items){
+    const d = findCurrentCycleDraft(getDrafts(), it.empCode, it.cycle); if(!d) continue;
+    const key = draftKey(d); const info = getRejectInfo(key);
+    if(!info || !info.byCode || info.resubNotified) continue;
+    if(info.at && (Date.now()-new Date(info.at).getTime())>14*86400000) continue;
+    if(me && info.byCode===me[0]) continue;
+    const who = MASTER_USERS.find(u=>u[0]===info.byCode); if(!who) continue;
+    const emp = MASTER_USERS.find(u=>u[0]===it.empCode);
+    if(!groups.has(who[0])) groups.set(who[0], { who, names:[] });
+    groups.get(who[0]).names.push((emp?emp[1]:it.empCode)+' ('+it.empCode+')');
+    infoKeys.push(key);
+  }
+  if(!groups.size) return { notified:0, total:0 };
+  let notified=0, firstReason='';
+  for(const g of groups.values()){
+    const subject = '[SML PMS] แก้ไขใบประเมินที่ท่านตีกลับแล้ว '+g.names.length+' รายการ — รอตรวจซ้ำ';
+    const body = 'ใบประเมินที่ท่านเคยตีกลับ ถูกแก้ไขและส่งต่อแล้ว จำนวน '+g.names.length+' รายการ\n\n'+g.names.join('\n')+'\n\nแก้ไขและส่งโดย: '+(me?me[1]:'')+'\nวันที่: '+new Date().toLocaleString('th-TH')+'\n\nกรุณาเข้าเว็บ SML PMS เพื่อตรวจสอบอีกครั้ง\n(อีเมลนี้ส่งโดยระบบอัตโนมัติ)';
+    let ok=false;
+    if(g.who[15]){
+      const r = await sendEmailToList([g.who], subject, body).catch(()=>({configured:false}));
+      if(r.configured && r.sentCount) ok=true; else if(!firstReason) firstReason = r.configured===false ? 'ยังไม่ได้ตั้งค่า Proxy (Worker)' : (r.reason||'ส่งอีเมลไม่สำเร็จ');
+    } else if(!firstReason) firstReason = g.who[1]+' ไม่มีอีเมลในระบบ';
+    if(g.who[21]){
+      const r2 = await sendLineReminder([g.who], subject+'\n'+g.names.join(', ')).catch(()=>({sent:0}));
+      if(r2.sent) ok=true;
+    }
+    if(ok) notified++;
+  }
+  infoKeys.forEach(k=>{ const i=getRejectInfo(k); if(i){ i.resubNotified=true; setRejectInfo(k,i); } });
+  if(typeof appendAuditLog==='function') appendAuditLog('evaluation','แจ้งผู้ตีกลับว่าแก้แล้ว รอตรวจซ้ำ', infoKeys.length+' รายการ','แจ้งสำเร็จ '+notified+'/'+groups.size+' คน');
+  return { notified, total:groups.size, reason:firstReason };
+}
 async function notifyNextEvaluators(items){
+  const resub = await notifyRejectorsOfResubmit(items).catch(()=>({notified:0,total:0}));
+  const res = await _notifyNextEvaluators(items);
+  res.resub = resub; return res;
+}
+async function _notifyNextEvaluators(items){
   const groups = new Map();
   for(const it of items){
     const d = findCurrentCycleDraft(getDrafts(), it.empCode, it.cycle);
@@ -10490,7 +10531,8 @@ async function notifyNextEvaluators(items){
   return { notified, total:groups.size, reason:firstReason };
 }
 function nextNotifyToast(r){
-  if(r.notified) return ' · แจ้งผู้ประเมินคนถัดไปแล้ว '+r.notified+'/'+r.total+' คน';
+  const rs = (r.resub&&r.resub.total) ? (r.resub.notified ? ' · แจ้งผู้ตีกลับว่าแก้แล้ว '+r.resub.notified+'/'+r.resub.total+' คน' : ' · ยังไม่ได้แจ้งผู้ตีกลับ ('+(r.resub.reason||'ไม่ทราบสาเหตุ')+')') : '';
+  if(r.notified) return rs+ ' · แจ้งผู้ประเมินคนถัดไปแล้ว '+r.notified+'/'+r.total+' คน';
   return ' · ยังไม่ได้แจ้งผู้ประเมินคนถัดไป ('+(r.reason||'ไม่ทราบสาเหตุ')+')';
 }
 async function notifyPrevEvaluatorOfEdit(payload, prevActor, extra){
