@@ -12932,7 +12932,7 @@ function renderReviewQueue(){
         <td><div class="u-cell"><div class="u-av">${(name||'').substr(0,2)}</div><div><b>${name}</b><small>${code}</small>${disputeBadgeHtml(code)}</div></div></td>
         <td style="font-size:12px">${dept}</td>
         <td style="text-align:center">${yzCells(d)}</td>
-        <td><button class="btn btn-sm btn-p" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button> <button class="btn btn-sm" onclick="printSingleDraft('${code}','${escJs(d[2])}','${escJs(d[3])}')" title="Export ใบประเมินนี้เป็น PDF">🖨️ PDF</button>${isAdminOrSysadmin()?` <button class="btn btn-sm btn-dg" onclick="deleteDraftByKey('${draftKey(d)}')" title="ลบใบประเมินทั้งใบ (Admin/HR เท่านั้น)">🗑️</button>`:''}</td></tr>`;
+        <td><button class="btn btn-sm btn-p" onclick="openReviewerForm('${escJs(d[3])}','${name}','${code}','','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button> ${(d[d.length-1]==='L2Reviewed' && (isAdminOrSysadmin()||(me&&(resolveL2Reviewer(r.emp)||{})[0]===me[0])))?`<button class="btn btn-sm" title="แก้ไขคะแนน (ต้องระบุเหตุผล และระบบแจ้งผู้ประเมินก่อนหน้า) — ใช้ได้จนกว่า L4 จะอนุมัติ" onclick="openGmEditForm('${escJs(d[3])}','${name}','${code}','${escJs(d[2])}','L3')">✏️ แก้ไขคะแนน</button> `:''}<button class="btn btn-sm" onclick="printSingleDraft('${code}','${escJs(d[2])}','${escJs(d[3])}')" title="Export ใบประเมินนี้เป็น PDF">🖨️ PDF</button>${isAdminOrSysadmin()?` <button class="btn btn-sm btn-dg" onclick="deleteDraftByKey('${draftKey(d)}')" title="ลบใบประเมินทั้งใบ (Admin/HR เท่านั้น)">🗑️</button>`:''}</td></tr>`;
     }
     return `<tr><td><input type="checkbox" class="review-chk" value="${draftKey(d)}">${heldBadge(draftKey(d))}</td>
       <td><div class="u-cell"><div class="u-av">${(name||'').substr(0,2)}</div><div><b>${name}</b><small>${code}</small>${disputeBadgeHtml(code)}</div></div></td>
@@ -16472,12 +16472,14 @@ function isSoleGmReviewer(emp, me){
 }
 /* #369: L4 (GM) แก้คะแนนได้ทุกกรณี (ไม่เฉพาะผู้ประเมินคนเดียว) — ต้องระบุเหตุผล, สถานะยังอยู่ L2Reviewed (L4 ยังอนุมัติด้วยปุ่มที่หน้ารายการตามเดิม),
    บันทึกเหตุผลในความเห็น/Approvals(step GMEdit)/Audit Log และแจ้งอีเมลผู้ประเมินก่อนหน้าทุกคนที่เคยลงนามใบนี้ */
-function openGmEditForm(lv,name,code,cycle){
+let gmEditTier='L4';
+function openGmEditForm(lv,name,code,cycle,tier){
+  gmEditTier=tier||'L4';
   openReviewerForm(lv,name,code,'',cycle,false);
   const q=id=>document.getElementById(id);
   ['reviewerHoldBtn','reviewerSubmitBtn','reviewerConfirmBtn'].forEach(id=>{ const e=q(id); if(e) e.style.display='none'; });
-  const g=q('reviewerGmEditBtn'); if(g) g.style.display='';
-  const t=q('reviewerSubtitle'); if(t) t.textContent=(t.textContent||'')+' · โหมดแก้ไขโดย L4 (ต้องระบุเหตุผล)';
+  const g=q('reviewerGmEditBtn'); if(g){ g.style.display=''; g.textContent='✏️ บันทึกการแก้ไข ('+gmEditTier+')'; }
+  const t=q('reviewerSubtitle'); if(t) t.textContent=(t.textContent||'')+' · โหมดแก้ไขโดย '+gmEditTier+' (ต้องระบุเหตุผล)';
 }
 async function saveGmEdit(){
   const code=currentReviewerCode, cycle=currentReviewerCycle, lv=currentReviewerLevel;
@@ -16485,8 +16487,8 @@ async function saveGmEdit(){
   const cfg=LEVEL_CONFIG[lv];
   if(!code||!cycle||!lv||!cfg){ smlToast('ไม่พบข้อมูลพนักงานสำหรับฟอร์มนี้','warn'); return; }
   const me=CURRENT_SESSION_USER; const emp=MASTER_USERS.find(u=>u[0]===code);
-  const gm=emp?resolveGmReviewer(emp):null;
-  if(!(isAdminOrSysadmin() || (gm && me && gm[0]===me[0]))){ smlToast('เฉพาะผู้อนุมัติ L4 ของพนักงานคนนี้เท่านั้นที่แก้ไขในขั้นนี้ได้','warn'); return; }
+  const tier=gmEditTier; const gm=emp?(tier==='L3'?resolveL2Reviewer(emp):resolveGmReviewer(emp)):null;
+  if(!(isAdminOrSysadmin() || (gm && me && gm[0]===me[0]))){ smlToast('เฉพาะผู้ประเมิน '+tier+' ของพนักงานคนนี้เท่านั้นที่แก้ไขในขั้นนี้ได้','warn'); return; }
   const ok=await guardFreshStatus([code+'|'+cycle+'|'+lv],'L2Reviewed');
   if(!ok.length){ closeM(); return; }
   const table=document.querySelector('#reviewerFormArea .reviewer-table');
@@ -16498,7 +16500,7 @@ async function saveGmEdit(){
   const m=scores.slice(0,10), l=cfg.leaderShow?scores.slice(10,14):[null,null,null,null];
   const y=parseFloat(document.getElementById('reviewY')?.textContent||'0'), z=currentReviewerZ||0, x=parseFloat(document.getElementById('reviewX')?.textContent||'0');
   const oldX=Number(existing[existing.length-3]);
-  const reason=(prompt('ระบุเหตุผลที่ L4 แก้ไขคะแนน (บังคับ อย่างน้อย 5 ตัวอักษร)\nเหตุผลจะถูกบันทึกในประวัติและส่งอีเมลแจ้งผู้ประเมินก่อนหน้า')||'').trim();
+  const reason=(prompt('ระบุเหตุผลที่ '+tier+' แก้ไขคะแนน (บังคับ อย่างน้อย 5 ตัวอักษร)\nเหตุผลจะถูกบันทึกในประวัติและส่งอีเมลแจ้งผู้ประเมินก่อนหน้า')||'').trim();
   if(reason.length<5){ smlToast('ยกเลิก — ต้องระบุเหตุผลอย่างน้อย 5 ตัวอักษร (ไม่ได้บันทึก)','warn'); return; }
   const empName=emp?emp[1]:code;
   const payload=[code,empName,cycle,lv,...m,...l,y,z,x,gradeFromX(x),'L2Reviewed'];
@@ -16506,23 +16508,23 @@ async function saveGmEdit(){
   ['Submitted','L1Reviewed','L2Reviewed'].forEach(st=>{ const sg=getStageSigner(code,cycle,st); if(sg&&sg.code&&sg.code!==(me&&me[0])) priorCodes.add(sg.code); });
   const la=getEvalLastActor(code,cycle); if(la&&la.code&&la.code!==(me&&me[0])) priorCodes.add(la.code);
   saveEvaluationLocal(payload);
-  if(typeof pushDraftRowToExcel==='function') pushDraftRowToExcel(payload,'L4 แก้ไขคะแนน');
+  if(typeof pushDraftRowToExcel==='function') pushDraftRowToExcel(payload,tier+' แก้ไขคะแนน');
   const byName=me?me[1]:'';
   const diff=(!isNaN(oldX)&&oldX!==x)?`คะแนนรวม X: ${oldX.toFixed(2)} → ${x.toFixed(2)}`:'คะแนนรวมไม่เปลี่ยน';
-  if(typeof saveEvalCommentStage==='function') saveEvalCommentStage(code,cycle,'L2Reviewed',{by:byName,byCode:me?me[0]:'',byRole:me?me[2]:'',strength:'',dev:'[L4 แก้ไขคะแนน] เหตุผล: '+reason});
+  if(typeof saveEvalCommentStage==='function') saveEvalCommentStage(code,cycle,'L2Reviewed',{by:byName,byCode:me?me[0]:'',byRole:me?me[2]:'',strength:'',dev:'['+tier+' แก้ไขคะแนน] เหตุผล: '+reason});
   const cfgm=loadMs365Config();
   if(isMs365Configured(cfgm)){
-    graphAddTableRow('Approvals',[code,empName,cycle,'GMEdit',byName,new Date().toISOString(),'| เหตุผลแก้ไข L4: '+reason+' ('+diff+')'])
-      .then(()=>appendSyncLog(`Push การแก้ไขโดย L4 (${code}) เข้า Approvals`,true))
-      .catch(err=>appendSyncLog(`Push การแก้ไขโดย L4 (${code}) ไม่สำเร็จ: `+(err?.message||err),false));
-  } else appendSyncLog('Push การแก้ไขโดย L4: ยังไม่ได้ตั้งค่า MS365 (บันทึกเฉพาะเครื่องนี้)',false);
-  appendAuditLog('evaluation','L4 แก้ไขคะแนน (ยังไม่อนุมัติ)',code,empName+' — '+diff+' | เหตุผล: '+reason);
+    graphAddTableRow('Approvals',[code,empName,cycle,'GMEdit',byName,new Date().toISOString(),'| เหตุผลแก้ไข '+tier+': '+reason+' ('+diff+')'])
+      .then(()=>appendSyncLog(`Push การแก้ไขโดย ${tier} (${code}) เข้า Approvals`,true))
+      .catch(err=>appendSyncLog(`Push การแก้ไขโดย ${tier} (${code}) ไม่สำเร็จ: `+(err?.message||err),false));
+  } else appendSyncLog('Push การแก้ไขโดย '+tier+': ยังไม่ได้ตั้งค่า MS365 (บันทึกเฉพาะเครื่องนี้)',false);
+  appendAuditLog('evaluation',tier+' แก้ไขคะแนน (ยังไม่อนุมัติ)',code,empName+' — '+diff+' | เหตุผล: '+reason);
   let sent=0, failed=[];
   for(const c of priorCodes){
-    const r=await notifyPrevEvaluatorOfEdit([code,empName,cycle],{code:c,step:'L2Reviewed'},{by:byName+' (L4)',reason,diff}).catch(e=>({sent:false,reason:String(e&&e.message||e)}));
+    const r=await notifyPrevEvaluatorOfEdit([code,empName,cycle],{code:c,step:'L2Reviewed'},{by:byName+' ('+tier+')',reason,diff}).catch(e=>({sent:false,reason:String(e&&e.message||e)}));
     if(r.sent) sent++; else failed.push((MASTER_USERS.find(u=>u[0]===c)||[])[1]||c);
   }
-  smlToast(`บันทึกการแก้ไขโดย L4 แล้ว — ${diff}`+(priorCodes.size?` · แจ้งอีเมลผู้ประเมินก่อนหน้า ${sent}/${priorCodes.size} คน`+(failed.length?` (ไม่สำเร็จ: ${failed.join(', ')} — ไม่มีอีเมล/ยังไม่ตั้ง Proxy)`:''):' · ไม่พบผู้ประเมินก่อนหน้าที่ต้องแจ้ง')+' · ใบยังรออนุมัติที่หน้า L4','ok');
+  smlToast(`บันทึกการแก้ไขโดย ${tier} แล้ว — ${diff}`+(priorCodes.size?` · แจ้งอีเมลผู้ประเมินก่อนหน้า ${sent}/${priorCodes.size} คน`+(failed.length?` (ไม่สำเร็จ: ${failed.join(', ')} — ไม่มีอีเมล/ยังไม่ตั้ง Proxy)`:''):' · ไม่พบผู้ประเมินก่อนหน้าที่ต้องแจ้ง')+' · ใบยังรออนุมัติที่หน้า L4','ok');
   closeM();
   if(typeof renderWorkflowPages==='function') renderWorkflowPages();
 }

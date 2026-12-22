@@ -1,0 +1,46 @@
+/* #371: L3 แก้คะแนนจากแถวที่ส่งต่อแล้ว (ก่อน L4 อนุมัติ) ต้องมีเหตุผล + แจ้งผู้ประเมินก่อนหน้า */
+const {open,ok,done,INJECT}=require('./helpers');
+(async()=>{
+  const {b,p,errs}=await open();
+  await p.evaluate(INJECT);
+  const r=await p.evaluate(async()=>{
+    __mockGraph(); window.confirm=()=>true;
+    const sent=[]; window.isWorkerConfigured=()=>true;
+    window.workerFetch=async(c,path,o)=>{ sent.push({path,body:JSON.parse(o.body)}); return {ok:true}; };
+    const cy=getCurrentEvalCycleYear();
+    __emp('G1',{name:'จีเอ็ม',role:'gm'});
+    const l3=__emp('L3',{name:'ผู้ตรวจสาม',role:'l2',email:'l3@x.com'});
+    __emp('L1',{name:'หัวหน้าหนึ่ง',role:'l1',email:'l1@x.com'});
+    __emp('E1',{name:'พนักงาน1',role:'emp',level:'of',l3:'ผู้ตรวจสาม',l4:'จีเอ็ม',l2:'หัวหน้าหนึ่ง'});
+    __draft('E1','L2Reviewed',80,{level:'of'});
+    recordStageSigner('E1',cy,'L1Reviewed','L1','หัวหน้าหนึ่ง');
+    recordStageSigner('E1',cy,'L2Reviewed','L3','ผู้ตรวจสาม');
+    __login(l3);
+    renderReviewQueue();
+    const out={};
+    out.btn=document.getElementById('reviewRows').innerHTML.includes('แก้ไขคะแนน');
+    openGmEditForm('of','พนักงาน1','E1',cy,'L3');
+    out.label=document.getElementById('reviewerGmEditBtn').textContent;
+    document.querySelectorAll('#reviewerFormArea .reviewer-table tbody tr').forEach(tr=>{ const bt=tr.querySelector('.review-score'); if(bt) bt.click(); });
+    window.prompt=()=>'abc'; await saveGmEdit();
+    out.shortKept=sent.length===0;
+    window.prompt=()=>'ปรับตามหลักฐานงานจริง';
+    openGmEditForm('of','พนักงาน1','E1',cy,'L3');
+    document.querySelectorAll('#reviewerFormArea .reviewer-table tbody tr').forEach(tr=>{ const bt=tr.querySelector('.review-score'); if(bt) bt.click(); });
+    await saveGmEdit();
+    const d=getDrafts().find(x=>x[0]==='E1');
+    out.status=d[d.length-1];
+    out.mail=sent.filter(s=>s.path==='/send-mail').map(s=>s.body.toEmail);
+    out.audit=JSON.stringify(getAuditLog()).includes('L3 แก้ไขคะแนน');
+    return out;
+  });
+  console.log(JSON.stringify(r));
+  ok(r.btn,'แถว L3 มีปุ่มแก้ไขคะแนน');
+  ok(r.label.includes('L3'),'ป้ายปุ่มเป็น L3');
+  ok(r.shortKept,'เหตุผลสั้น = ไม่บันทึก');
+  ok(r.status==='L2Reviewed','สถานะไม่เลื่อน');
+  ok(r.mail.includes('l1@x.com'),'แจ้งผู้ประเมินก่อนหน้า '+r.mail);
+  ok(r.audit,'Audit Log');
+  ok(errs.length===0,'no page errors '+errs.join('|'));
+  await b.close(); done();
+})();
