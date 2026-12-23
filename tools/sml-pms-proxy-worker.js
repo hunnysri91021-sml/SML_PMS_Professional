@@ -1969,6 +1969,7 @@ const STAGE_BY_NAME = {
   'GM อนุมัติ (L4)': 'gm', 'GM ยืนยันส่งผลให้พนักงาน': 'sent', 'พนักงานรับทราบผล': 'ack', 'Calibration (Bell Curve)': 'calib',
   'ตรวจสอบหลัง Calibration': 'calibchk', 'MD-SML อนุมัติ': 'md',
 };
+const OVERDUE_MAX_DAYS = 14;
 function thaiToday(nowMs) { return new Date((nowMs || Date.now()) + 7 * 3600 * 1000).toISOString().slice(0, 10); }
 function jsonRow(rows, key) {
   const r = rows.find((x) => String(x[0] == null ? '' : x[0]).trim() === key);
@@ -2016,22 +2017,24 @@ async function runReminderCron(env, opts) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) continue;
       const days = Math.round((Date.parse(end) - Date.parse(today)) / 86400000);
       const remind = String(step.remind || '').split(',').map((x) => parseInt(x, 10)).filter((n) => n >= 0);
-      if (!remind.includes(days)) continue;
+      /* #382: เลยกำหนดแล้วยังไม่เสร็จ → เตือนซ้ำทุกวัน (สูงสุด OVERDUE_MAX_DAYS วัน) ปิดได้ด้วย __autoremind__.overdue=false */
+      const isLate = days < 0 && days >= -OVERDUE_MAX_DAYS && st.overdue !== false;
+      if (!isLate && !remind.includes(days)) continue;
       const stage = step.stage || STAGE_BY_NAME[step.name] || '';
       const target = STAGE_STATUS[stage];
       if (!target) continue; // ขั้นที่ตั้งสถานะเอง (ไม่ผูกใบประเมิน) วัดความคืบหน้าไม่ได้ — ไม่ส่ง
-      const lk = cid + '|' + (step.id || step.order) + '|' + days;
+      const lk = cid + '|' + (step.id || step.order) + '|' + (isLate ? 'late' : days);
       if (!dryRun && log[lk] === today) continue; // วันนี้ส่งไปแล้ว
       const need = evalStatusRank(target);
       const pending = people.filter((e) => bestRank(String(e[0]).trim()) < need);
       if (!pending.length) continue;
       const toSelf = (stage === 'self' ? pending : stage === 'ack' ? pending.filter((e) => bestRank(String(e[0]).trim()) === evalStatusRank('ResultSent')) : []);
-      const when = days === 0 ? 'ครบกำหนดวันนี้' : 'อีก ' + days + ' วันครบกำหนด';
-      const selfMsg = `[SML PMS] เตือน: "${step.name}" ${when} (${end}) — คุณยัง${stage === 'ack' ? 'ไม่ได้รับทราบผลการประเมิน' : 'ไม่ได้ส่งแบบประเมิน'} กรุณาดำเนินการภายในกำหนด${appUrl}`;
+      const when = isLate ? '⚠️ เลยกำหนดมาแล้ว ' + (-days) + ' วัน' : days === 0 ? 'ครบกำหนดวันนี้' : 'อีก ' + days + ' วันครบกำหนด';
+      const selfMsg = `[SML PMS] เตือน: "${step.name}" ${when} (${end}) — คุณยัง${stage === 'ack' ? 'ไม่ได้รับทราบผลการประเมิน' : 'ไม่ได้ส่งแบบประเมิน'} ${isLate ? ' กรุณาดำเนินการโดยด่วน' : ' กรุณาดำเนินการภายในกำหนด'}${appUrl}`;
       const names = pending.slice(0, 20).map((e) => String(e[1] || e[0]).trim()).join(', ') + (pending.length > 20 ? ` …และอีก ${pending.length - 20} คน` : '');
       const adminMsg = `[SML PMS] สรุปความคืบหน้า: "${step.name}" รอบ ${year} ${when} (${end}) — ยังไม่เสร็จ ${pending.length} จาก ${people.length} คน\n${names}${appUrl}`;
       const sends = [...toSelf.map((e) => ({ e, text: selfMsg })), ...admins.map((e) => ({ e, text: adminMsg, admin: true }))];
-      const item = { cycle: cid, year, step: step.name, days, end, pending: pending.length, selfRecipients: toSelf.length, adminRecipients: admins.length, emailSent: 0, lineSent: 0, groupSent: 0, errors: [] };
+      const item = { cycle: cid, year, step: step.name, days, overdue: isLate, end, pending: pending.length, selfRecipients: toSelf.length, adminRecipients: admins.length, emailSent: 0, lineSent: 0, groupSent: 0, errors: [] };
       /* #340: ตั้ง LINE_GROUP_ID แล้ว → สรุปของ Admin ส่งเข้ากลุ่มครั้งเดียว (ไม่ส่ง LINE รายคนซ้ำ) อีเมลยังส่งตามเดิม */
       const groupOn = !!(useLine && env.LINE_GROUP_ID && env.LINE_CHANNEL_ACCESS_TOKEN);
       if (!dryRun) {
@@ -2039,7 +2042,7 @@ async function runReminderCron(env, opts) {
         for (const { e, text, admin } of sends) {
           const em = String(e[9] || '').trim();
           if (useEmail && em && env.SEND_AS_EMAIL) {
-            try { await sendMail(token, env.SEND_AS_EMAIL, em, String(e[1] || ''), '[SML PMS] แจ้งเตือนกำหนดการ: ' + step.name, text); item.emailSent++; }
+            try { await sendMail(token, env.SEND_AS_EMAIL, em, String(e[1] || ''), (isLate ? '[SML PMS] ⚠️ เลยกำหนด: ' : '[SML PMS] แจ้งเตือนกำหนดการ: ') + step.name, text); item.emailSent++; }
             catch (err) { item.errors.push('อีเมล ' + String(e[0]) + ': ' + String((err && err.message) || err).slice(0, 80)); }
           }
           const lid = lineOf(e);

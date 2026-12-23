@@ -3797,6 +3797,7 @@ const GRAPH_SCOPES  = ["Files.ReadWrite", "Sites.ReadWrite.All", "User.Read"];
             <div class="cycle-field-grid">
               <div class="cycle-field"><label>เตือนอัตโนมัติ</label><select id="arOn"><option value="0">ปิด (ค่าเริ่มต้น)</option><option value="1">เปิด</option></select></div>
               <div class="cycle-field"><label>ช่องทาง</label><div style="display:flex;gap:14px;padding-top:6px"><label style="font-weight:600"><input type="checkbox" id="arEmail" checked> อีเมล</label><label style="font-weight:600"><input type="checkbox" id="arLine" checked> LINE</label></div></div>
+              <div class="cycle-field"><label>เตือนเมื่อเลยกำหนด</label><label style="font-weight:600;padding-top:6px;display:block"><input type="checkbox" id="arOverdue" checked> เตือนซ้ำทุกวันหลังเลยกำหนด (สูงสุด 14 วัน)</label></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px">
               <button class="btn btn-sm btn-p" onclick="saveAutoRemind()">💾 บันทึกการเตือนอัตโนมัติ</button>
@@ -17327,16 +17328,17 @@ async function loadAutoRemindUi(){
     document.getElementById('arOn').value=st.on?'1':'0';
     document.getElementById('arEmail').checked=st.email!==false;
     document.getElementById('arLine').checked=st.line!==false;
+    const od=document.getElementById('arOverdue'); if(od) od.checked=st.overdue!==false;
   }catch(e){ appendSyncLog('โหลดการตั้งค่าเตือนอัตโนมัติไม่สำเร็จ: '+(e&&e.message||e),false); }
 }
 async function saveAutoRemind(){
   if(!isAdminOrSysadmin()){ smlToast('เฉพาะ Admin/HR','warn'); return; }
-  const on=document.getElementById('arOn').value==='1', email=document.getElementById('arEmail').checked, line=document.getElementById('arLine').checked;
+  const on=document.getElementById('arOn').value==='1', email=document.getElementById('arEmail').checked, line=document.getElementById('arLine').checked, overdue=!!document.getElementById('arOverdue')?.checked;
   if(on && !email && !line){ smlToast('เลือกช่องทางอย่างน้อย 1 ช่องทาง','warn'); return; }
   const cfg=loadMs365Config(); if(!isMs365Configured(cfg)||!isWorkerConfigured(cfg)){ smlToast('ต้องตั้งค่า MS365 + Proxy (Worker) ก่อน — เตือนอัตโนมัติทำงานที่ Worker','warn'); return; }
   const by=(CURRENT_SESSION_USER&&CURRENT_SESSION_USER[1])||'';
   try{
-    await graphUpsertTableRow(FORM_WEIGHTS_TABLE,0,'__autoremind__',['__autoremind__',JSON.stringify({on,email,line,by,at:new Date().toISOString()}),new Date().toISOString()]);
+    await graphUpsertTableRow(FORM_WEIGHTS_TABLE,0,'__autoremind__',['__autoremind__',JSON.stringify({on,email,line,overdue,by,at:new Date().toISOString()}),new Date().toISOString()]);
     appendAuditLog('setting','ตั้งค่าเตือนอัตโนมัติ',on?'เปิด':'ปิด',(email?'อีเมล ':'')+(line?'LINE':''));
     appendSyncLog('บันทึกการตั้งค่าเตือนอัตโนมัติ ('+(on?'เปิด':'ปิด')+')',true);
     smlToast(on?'เปิดเตือนอัตโนมัติแล้ว (ส่งเมื่อ Worker รัน Cron ตามกำหนด)':'ปิดเตือนอัตโนมัติแล้ว','ok');
@@ -17347,7 +17349,7 @@ async function previewAutoRemind(){
   try{
     const d=await workerFetch(loadMs365Config(),'/admin/run-reminders',{method:'POST',body:JSON.stringify({dryRun:true})});
     if(!d.items.length){ out.innerHTML='วันที่ '+escH(d.date)+': ไม่มีขั้นตอนที่ตรงวันเตือนล่วงหน้า (หรือไม่มีคนค้าง) — ไม่มีอะไรจะส่ง'; return; }
-    out.innerHTML='วันที่ '+escH(d.date)+' จะส่ง:<br>'+d.items.map(i=>'• <b>'+escH(i.step)+'</b> (อีก '+i.days+' วัน, '+escH(i.end)+') — ค้าง '+i.pending+' คน → เตือนพนักงานเอง '+i.selfRecipients+' คน + สรุปให้ Admin/HR '+i.adminRecipients+' คน').join('<br>')+'<br>ช่องทางที่ Worker ใช้ได้: อีเมล '+(d.channels.email?'✓':'✗')+' · LINE '+(d.channels.line?'✓':'✗');
+    out.innerHTML='วันที่ '+escH(d.date)+' จะส่ง:<br>'+d.items.map(i=>'• <b>'+escH(i.step)+'</b> ('+(i.overdue?'⚠️ เลยกำหนด '+(-i.days)+' วัน':'อีก '+i.days+' วัน')+', '+escH(i.end)+') — ค้าง '+i.pending+' คน → เตือนพนักงานเอง '+i.selfRecipients+' คน + สรุปให้ Admin/HR '+i.adminRecipients+' คน').join('<br>')+'<br>ช่องทางที่ Worker ใช้ได้: อีเมล '+(d.channels.email?'✓':'✗')+' · LINE '+(d.channels.line?'✓':'✗');
   }catch(e){ out.textContent='ตรวจไม่สำเร็จ: '+(e&&e.message||e); }
 }
 function renderCycleSetupTimeline(){

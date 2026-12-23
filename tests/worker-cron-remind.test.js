@@ -7,7 +7,7 @@ async function run(opts){
   const calls=[]; const orig=global.fetch;
   const row=(v,i=0)=>({index:i,values:[v]});
   const fw=[
-    row(['__autoremind__',JSON.stringify({on:opts.on!==false,email:true,line:true}),'']),
+    row(['__autoremind__',JSON.stringify({on:opts.on!==false,email:true,line:true,overdue:opts.overdue}),'']),
     row(['__steps__CY1',JSON.stringify({steps:[{id:'s1',order:1,name:'พนักงานประเมินตนเอง / หัวหน้าหน่วยประเมินรอบแรก',end:thai(opts.days??3),remind:'7,3,1',stage:'self'},{id:'s2',order:2,name:'ตั้งเอง',end:thai(3),remind:'3',stage:''}]}),'']),
     ...(opts.logged?[row(['__remindlog__',JSON.stringify({['CY1|s1|3']:thai(0)}),''])]:[]),
   ];
@@ -59,6 +59,13 @@ async function direct(opts){
   // ไม่ใช่วันที่ตรงกับ remind (เหลือ 5 วัน, remind=7,3,1) = ไม่ส่ง
   r=await direct({days:5});
   ok(r.calls.filter(c=>c.u.includes('/sendMail')).length===0,'วันที่ไม่ตรงรายการเตือนล่วงหน้า → ไม่ส่ง');
+  // #382: เลยกำหนด 2 วัน → เตือนว่าเลยกำหนด; ซ้ำวันเดียวกันไม่ส่ง; เลย >14 วันไม่ส่ง; ปิด overdue ไม่ส่ง
+  r=await direct({days:-2});
+  ok(r.calls.filter(c=>c.u.includes('/sendMail')).some(c=>c.body.includes('เลยกำหนดมาแล้ว 2 วัน')),'เลยกำหนด → ส่งเตือนพร้อมข้อความเลยกำหนด');
+  r=await direct({days:-20});
+  ok(r.calls.filter(c=>c.u.includes('/sendMail')).length===0,'เลยกำหนดเกิน 14 วัน → ไม่ส่ง');
+  r=await direct({days:-2,overdue:false});
+  ok(r.calls.filter(c=>c.u.includes('/sendMail')).length===0,'ปิดเตือนเลยกำหนด → ไม่ส่ง');
   // ไม่มีคนค้าง → ไม่ส่ง ไม่ต้องทดสอบเพิ่ม; ทดลอง (dryRun) ผ่าน /admin/run-reminders ต้องใช้บัตรผ่าน Admin — ตรวจเส้นทางเฉยๆ
   done();
 })();

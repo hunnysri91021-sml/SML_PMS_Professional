@@ -9107,6 +9107,8 @@ touches employee/attendance/evaluation data.
 
 381. **Super Admin เห็นคิว L2/L3 โดยไม่ผูกกับผู้ประเมินคนใด (`effectiveResolver` = null, #140) ทำให้พนักงานที่ไม่มี L2/L3 ตัวจริงโผล่เป็น "รอผลประเมิน" ในคิวที่ควรถูกข้าม.** `renderReviewL1Queue` กรอง roster ด้วย `resolveL1Reviewer(emp)` ต้องไม่ null และ `renderReviewQueue` ด้วย `resolveL2Reviewer(emp)` — คนที่ไม่มีผู้ประเมินขั้นนั้นไม่ปรากฏ (ไปประเมินที่ขั้นถัดไปที่มีจริง ผ่านปุ่ม "ประเมิน" ของคิวนั้น/`skipEmptyReviewStages`). ผู้ล็อกอินที่เป็น L2/L3 จริงไม่กระทบ (resolver กรองอยู่แล้ว). ทดสอบ: `tests/admin-queue-skip.test.js`.
 
+382. **เตือนเมื่อ "เลยกำหนด" (ต่อจาก #310).** `runReminderCron` เดิมส่งเฉพาะวันที่ตรง `remind` (ก่อน/ตรงวันครบกำหนด) — ขั้นที่เลยกำหนดแล้วไม่เคยถูกเตือน. ตอนนี้ถ้า `days<0` และ ≥ -`OVERDUE_MAX_DAYS`(14) และ `__autoremind__.overdue!==false` (ค่าเริ่มต้น=เปิด) จะส่งทุกวันที่ Cron รัน (dedupe ด้วย log key `cid|stepId|late` = วันนี้) ผู้รับเดิม (พนักงานที่ยังไม่ทำ + สรุป Admin/HR/กลุ่ม LINE) ข้อความ "⚠️ เลยกำหนดมาแล้ว N วัน", หัวอีเมล "เลยกำหนด", `item.overdue` ในผลดูตัวอย่าง. เว็บ: ช่องติ๊ก `arOverdue` ในการ์ดเตือนอัตโนมัติ (เก็บใน JSON เดิม) และ `previewAutoRemind` แสดง "เลยกำหนด N วัน". **Worker เปลี่ยน → ต้อง redeploy.** ทดสอบ: `tests/worker-cron-remind.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:
