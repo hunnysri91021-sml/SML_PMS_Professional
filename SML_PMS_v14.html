@@ -14586,8 +14586,20 @@ function buildEvalPrintPage(d, printDate){
   const empL1 = emp[9] || '—', empL2 = emp[10] || '—', empExec = emp[11] || '—';
   const status = d[d.length-1];
   const rank = (typeof evalStatusRank==='function') ? evalStatusRank(status) : 0;
-  const Y = Number(d[d.length-5])||0, Z = Number(d[d.length-4])||0, X = Number(d[d.length-3])||0, grade = d[d.length-2];
+  const Y = Number(d[d.length-5])||0, grade = d[d.length-2];
+  let Z = Number(d[d.length-4])||0, X = Number(d[d.length-3])||0, zStalePrint = null;
   const allApproved = isFinalStatus(status);
+  /* #387: Z ที่บันทึกในใบเป็น snapshot — ถ้ามีข้อมูลเวลาจริงและไม่ตรง ใบที่ยังไม่ Approved ใช้ Z สด
+     (ตรงกับฟอร์ม/รายงาน #386); ใบ Approved คงค่าเดิมแต่พิมพ์คำเตือนบนใบ ไม่แก้ผลที่ปิดจบเงียบๆ */
+  try{
+    if(ATTENDANCE[code]){
+      const liveZ = computeZScore(level, code).score;
+      if(Math.abs(liveZ - Z) > 0.005){
+        if(allApproved) zStalePrint = liveZ;
+        else { X = Math.round((X - Z + liveZ)*100)/100; Z = Math.round(liveZ*100)/100; }
+      }
+    }
+  }catch(e){}
 
   const SC = {1:{Aplus:5,A:4,B:3,Cplus:2,C:1},2:{Aplus:10,A:9,B:8,Cplus:7,C:6},3:{Aplus:15,A:14,B:13,Cplus:12,C:11}};
   let rawY=0, maxY=0;
@@ -14701,6 +14713,7 @@ function buildEvalPrintPage(d, printDate){
       <div class="zc"><span class="zl">วันลารวม:</span><span class="zv">${zr.zDaysExact||0} วัน</span></div>
       <div class="ztotal">Z = ${zScore.toFixed(2)}</div>
     </div>
+    ${zStalePrint!==null ? `<div class="F-zbox" style="background:#fef2f2;border-color:#fecaca"><div class="zc" style="grid-column:1/-1"><span class="zl">⚠️ ข้อมูลเวลาไม่ตรงกับคะแนน:</span><span class="zv">ผลที่อนุมัติแล้วบันทึก Z = ${Z.toFixed(2)} แต่ข้อมูลเวลาปัจจุบันให้ Z = ${zStalePrint.toFixed(2)} — แจ้ง Super Admin ตรวจสอบ/แก้ไขผล</span></div></div>` : ''}
     ${hrNoteBox}
     ${lastActorBox}
     ${buildKpiPrintBoxHtml(code, cycle, level)}
