@@ -6,7 +6,7 @@ const {open,ok,done,INJECT}=require('./helpers');
     __emp('Q1',{name:'มีเวลา',role:'emp'}); __emp('Q2',{name:'ไม่มีเวลา',role:'emp'});
     ATTENDANCE['Q1']={lateCount:9,earlyCount:7,personalDay:1,sickDay:2,absentDay:0}; delete ATTENDANCE['Q2'];
     const e1=MASTER_USERS.find(x=>x[0]==='Q1'), e2=MASTER_USERS.find(x=>x[0]==='Q2');
-    const d=['Q1','x','2569','op',1,2,3,4,5,6,7,8,9,10,11,12,13,50,20,70,'B','Submitted'];
+    const d=['Q1','x','2569','op',1,2,3,4,5,6,7,8,9,10,11,12,13,50,20,70,'B','Approved'];
     _queueExportRows.review=[{emp:e1,draft:d,state:'ready'},{emp:e2,draft:null,state:'pending'}];
     let cap=null; window.downloadCsv=(n,h,rows)=>{cap={n,h,rows};};
     exportQueueToExcel('review'); const l3=cap;

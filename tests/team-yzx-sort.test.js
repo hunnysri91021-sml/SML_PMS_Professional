@@ -6,6 +6,7 @@ const {open,ok,done,INJECT}=require('./helpers');
     const mgr=__emp('TM',{name:'หัวหน้าทีม',role:'l1',level:'ldr'});
     ['T1','T2','T3'].forEach(c=>__emp(c,{name:'พนง'+c,role:'emp',level:'op',l1:'หัวหน้าทีม'}));
     const cy=getCurrentEvalCycleYear();
+    ['T1','T2','T3'].forEach(c=>{ATTENDANCE[c]={absentDay:0,lateCount:0,earlyCount:0,sickDay:0,personalDay:0};});
     const mk=(c,y,z)=>[c,'x',cy,'op',1,2,3,4,5,6,7,8,9,10,11,y,z,y+z,'B','Submitted'];
     saveDrafts([mk('T1',40,20),mk('T2',60,30)]);
     __login(mgr); populateTeamManagerSelect(); renderTeamFromMaster();

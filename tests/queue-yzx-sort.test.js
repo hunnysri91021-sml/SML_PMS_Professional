@@ -3,7 +3,7 @@ const {open,ok,done,INJECT}=require('./helpers');
   const {b,p,errs}=await open();
   await p.evaluate(INJECT);
   const r=await p.evaluate(()=>{
-    const mk=(c,x,y,z)=>({emp:['"'+c+'"'].length&&[c,'N'+c,'emp','g','s','d','dep','pos'],draft:[c,'x','2569','op',1,2,3,4,5,6,7,8,9,10,11,y,z,x,'B','Submitted'],state:'ready'});
+    const mk=(c,x,y,z)=>({emp:['"'+c+'"'].length&&[c,'N'+c,'emp','g','s','d','dep','pos'],draft:[c,'x','2569','op',1,2,3,4,5,6,7,8,9,10,11,y,z,x,'B','Approved'],state:'ready'});
     const rs=[mk('A',60,40,20),mk('B',90,60,30),mk('C',75,50,25)];
     const sorted=sortRosterBy(rs,'scoreDesc').map(r=>r.emp[0]).join('');
     const cells=yzCells(rs[1].draft,true);

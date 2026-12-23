@@ -6702,7 +6702,7 @@ function renderTeamFromMaster() {
       <td style="color:#cbd5e1">—</td>
       <td>${discipline==null?'<span style="color:#cbd5e1">—</span>':'<b>'+discipline+'</b>'}</td>
       <td>${d?Number(d[d.length-5]).toFixed(2):'<span style="color:#cbd5e1">—</span>'}</td>
-      <td>${d?Number(d[d.length-4]).toFixed(2):'<span style="color:#cbd5e1">—</span>'}</td>
+      <td>${d?(()=>{const v=dispYZX(d);return v.Z===null?'<span style="color:#cbd5e1" title="ยังไม่มีข้อมูลเวลาทำงาน">—</span>':v.Z.toFixed(2);})():'<span style="color:#cbd5e1">—</span>'}</td>
       <td>${X==null?'<span style="color:#cbd5e1">—</span>':'<b>'+X+'</b>'}</td>
       <td><span class="bd ${escH(st[0])}" title="${escH(st[2]||'')}">${escH(st[1])}</span></td>
       <td><button class="btn btn-sm ${wf==='pending'?'btn-p':''}"
@@ -6748,7 +6748,7 @@ function renderTeamFromMaster() {
      #126/#127/#138) ปุ่ม Export ที่กดจะอ่านจากตัวแปรนี้ตรงๆ เสมอ จึง "export อะไรก็เหมือนที่เห็นบนจอ" */
   _teamExportRows = [...filtered].sort((a,b)=>((a.u[6]||'').trim()||'(ไม่ระบุฝ่าย)').localeCompare(((b.u[6]||'').trim()||'(ไม่ระบุฝ่าย)'),'th')).map(({u,wf,X,discipline,d})=>({
     code:u[0], name:u[1], position:u[7],
-    Y: d?d[d.length-5]:'', Z: d?d[d.length-4]:'',
+    Y: d?dispYZX(d).Y:'', Z: d?(dispYZX(d).Z??''):'',
     dept: u[6]||u[4]||'—',
     discipline: discipline==null?'':discipline,
     X: X==null?'':X,
@@ -10028,7 +10028,7 @@ const BELL_TIE_DEFAULT = ['raw','z','start','code'];
 function _tn(v){ return Number(v)||0; }
 const BELL_TIE_CATALOG = {
   raw:        { label:'คะแนนดิบ (Y ผลปฏิบัติงาน) — มากกว่าก่อน', cmp:(a,b)=>_tn(b.draft[b.draft.length-5])-_tn(a.draft[a.draft.length-5]) },
-  z:          { label:'คะแนนการมาทำงาน (Z) — มากกว่าก่อน', cmp:(a,b)=>_tn(b.draft[b.draft.length-4])-_tn(a.draft[a.draft.length-4]) },
+  z:          { label:'คะแนนการมาทำงาน (Z) — มากกว่าก่อน', cmp:(a,b)=>_tn(dispYZX(b.draft).Z)-_tn(dispYZX(a.draft).Z) },
   start:      { label:'วันเข้างาน — เริ่มงานก่อน(อาวุโสกว่า)มาก่อน', cmp:(a,b)=>{ const x=thaiDateToIso(a.emp[14]||''), y=thaiDateToIso(b.emp[14]||''); return (x&&y&&x!==y) ? (x<y?-1:1) : 0; } },
   code:       { label:'รหัสพนักงาน — น้อยไปมาก', cmp:(a,b)=>String(a.emp[0]||'').localeCompare(String(b.emp[0]||''),undefined,{numeric:true}) },
   discipline: { label:'คะแนนด้านวินัย (ปัจจัยที่ 7) — มากกว่าก่อน', cmp:(a,b)=>_tn(b.draft[10])-_tn(a.draft[10]) },
@@ -10192,7 +10192,7 @@ function renderCalibBellCurveNamesPreview(){
       ? `<span class="grade g${bc.grade}">${bc.grade}</span><br><small style="color:#64748b;font-size:10px">อันดับ ${bc.rank}/${bc.n}</small>`
       : '<span style="color:#94a3b8">—</span>';
     const {name,dept} = empDeptLabel(r.emp[0], r.emp[1]);
-    const Zs = (Number(r.draft[r.draft.length-4])||0).toFixed(2);
+    const Zs = (dispYZX(r.draft).Z??0).toFixed(2);
     return `<tr><td>${name}</td><td style="color:#94a3b8;font-size:11px">${r.emp[0]}</td><td style="font-size:11px">${dept}</td><td style="text-align:center">${X}</td><td style="text-align:center">${Zs}</td><td style="text-align:center">${gradeCell}</td></tr>`;
   }).join('');
   const sendBtn = computed
@@ -10255,7 +10255,7 @@ function exportCalibScopedList(){
     const rankTxt = bc ? (bc.rank+'/'+bc.n) : '';
     const {name,dept} = empDeptLabel(r.emp[0], r.emp[1]);
     const lv = getAssignedEvalLevel(r.emp) || r.draft[3] || '';
-    return [r.emp[0], name, dept, lv, X, (Number(r.draft[r.draft.length-4])||0).toFixed(2), appraisalExcelRow(r.draft)[23], grade, rankTxt, ...attendanceExportCells(r.emp[0])];
+    return [r.emp[0], name, dept, lv, X, (dispYZX(r.draft).Z??''), appraisalExcelRow(r.draft)[23], grade, rankTxt, ...attendanceExportCells(r.emp[0])];
   });
   const scopeTag = (specificValue || 'ทั้งหมด').replace(/[^฀-๿a-zA-Z0-9]+/g,'_');
   downloadCsv(`Calibration_${BELL_CURVE_GROUP_LABELS[fieldKey].split(' ')[0]}_${scopeTag}_${getCurrentEvalCycleYear()}.csv`, headers, rows);
@@ -12784,7 +12784,7 @@ function rosterGradeOf(r, bcByKey){
 /* #288: คิว L2–L4 แสดงคะแนนผลงาน (Y) · เวลา/สถิติ (Z) · รวม (X) แยกคอลัมน์ — อ่านจากท้ายแถวใบประเมินตามแบบแผนเดิม */
 function yzCells(d, raw){
   const f=v=>{ const n=Number(v); return isFinite(n)?n.toFixed(2):'—'; };
-  const y=f(d[d.length-5]), z=f(d[d.length-4]), x=f(d[d.length-3]);
+  const v=dispYZX(d); const y=f(v.Y), z=v.Z===null?'—':f(v.Z), x=f(v.X);
   return raw ? `<td style="text-align:center">${y}</td><td style="text-align:center">${z}</td><td style="text-align:center"><b>${x}</b></td>`
              : `${y}</td><td style="text-align:center">${z}</td><td style="text-align:center"><b>${x}</b>`;
 }
@@ -12914,7 +12914,7 @@ function exportQueueToExcel(key){
   const data = rows.map(r=>{
     const u = r.emp, d = r.draft;
     const line = [u[0], (u[1]||'').trim(), u[3]||'', u[4]||'', u[6]||'', stateTh[r.state]||r.state,
-      d ? d[d.length-1] : 'ยังไม่ส่งแบบประเมิน', d ? d[d.length-5] : '', d ? d[d.length-4] : '', d ? d[d.length-3] : ''];
+      d ? d[d.length-1] : 'ยังไม่ส่งแบบประเมิน', d ? dispYZX(d).Y : '', d ? (dispYZX(d).Z??'') : '', d ? dispYZX(d).X : ''];
     if(showGrade) line.push(d && canSeeGradeForStatus(d[d.length-1]) ? d[d.length-2] : '');
     line.push(...attendanceExportCells(u[0]));
     return line;
@@ -13222,7 +13222,7 @@ async function sendResultToEmployeesSelected(){
   if(typeof appendAuditLog==='function') appendAuditLog('evaluation','ยืนยันส่งผลให้พนักงาน', keys.length+' รายการ', keys.map(k=>k.split('|')[0]).join(', '));
   let emailSent = 0, lineSent = 0;
   for(const d of rows){
-    const Y = Number(d[d.length-5])||0, Z = Number(d[d.length-4])||0, X = Number(d[d.length-3])||0;
+    const _v=dispYZX(d), Y = _v.Y||0, Z = _v.Z||0, X = _v.X||0;
     const r = await notifyEmployeeOfApproval(d[0], d[1], d[2], Y, Z, X).catch(()=>({email:{sent:false},line:{sent:false}}));
     if(r.email?.sent) emailSent++;
     if(r.line?.sent) lineSent++;
@@ -13324,7 +13324,7 @@ function exportCalibTableList(){
     const bc = bcByKey[key];
     const grade = bc ? bc.grade : (r.state==='ready' ? '' : d[d.length-2]); /* #246: ready ที่ยังไม่คำนวณ = ไม่มีเกรด (ไม่ส่งเกรดชั่วคราว) */
     const rankTxt = bc ? (bc.rank+'/'+bc.n) : '';
-    return [code, name, group, section, division, dept, statusLabel, X, (Number(d[d.length-4])||0).toFixed(2), appraisalExcelRow(d)[23], grade, rankTxt, ...attendanceExportCells(code)];
+    return [code, name, group, section, division, dept, statusLabel, X, (dispYZX(d).Z??''), appraisalExcelRow(d)[23], grade, rankTxt, ...attendanceExportCells(code)];
   });
   const filterTag = CALIB_TABLE_FILTER_SELECTS
     .map(({id})=>(document.getElementById(id)||{}).value)
@@ -13432,7 +13432,7 @@ function renderCalibQueue(){
         <td style="font-size:12px">${dept}</td>
         <td colspan="8" style="text-align:center">⏳ รอผลประเมิน</td></tr>`;
     }
-    const d = r.draft, X = Number(d[d.length-3]), Zs = (Number(d[d.length-4])||0).toFixed(2), Ys = (Number(d[d.length-5])||0).toFixed(2), grade = d[d.length-2], statusReal = d[d.length-1];
+    const d = r.draft, X = Number(d[d.length-3]), Zs = (dispYZX(d).Z??0).toFixed(2), Ys = (dispYZX(d).Y??0).toFixed(2), grade = d[d.length-2], statusReal = d[d.length-1];
     if(r.state==='done'){
       /* #187: ปุ่ม "คำนวณใหม่ (KPI)" ให้เฉพาะใบที่ยังไม่ Approved จริงๆ — ใบที่ผ่าน Calibrated มาแล้ว
          (roster ตรงนี้ปน Approved กับ Calibrated ด้วยกันในสถานะ 'done') ถือว่า "ยังไม่ปิดจบ" ตามที่
@@ -13701,7 +13701,7 @@ function renderCalibCheckQueue(){
       <td><b>${name}</b><small style="display:block;color:#94a3b8">${r.emp[0]}</small></td>
       <td style="font-size:12px">${dept}</td>
       <td style="text-align:center">${(Number(d[d.length-5])||0).toFixed(2)}</td>
-      <td style="text-align:center">${(Number(d[d.length-4])||0).toFixed(2)}</td>
+      <td style="text-align:center">${dispYZX(d).Z===null?'—':dispYZX(d).Z.toFixed(2)}</td>
       <td style="text-align:center"><b>${(Number(d[d.length-3])||0).toFixed(2)}</b></td>
       <td style="text-align:center"><span class="grade g${d[d.length-2]}">${d[d.length-2]}</span></td>
       <td style="font-size:11.5px;color:#64748b">${note||'—'}</td></tr>`;
@@ -17173,6 +17173,13 @@ async function adSyncApprovedZ(){
 }
 async function adSyncAllDrafts(){ if(typeof ms365SyncAppraisals==='function') await ms365SyncAppraisals(false); renderAllDrafts(); }
 /* #389: ค่า Y/Z/X ที่แสดงในรายการ "ใบประเมินทั้งหมด" ให้ตรงกับฟอร์ม (Z สดจากข้อมูลเวลา). Approved = คงค่าที่บันทึก แต่ติดธง stale + ค่าสด */
+/* #391: Y/Z/X สำหรับ "แสดงผล" ทุกหน้า — Z สดจากข้อมูลเวลา (ไม่ Approved); ไม่มีข้อมูลเวลา = Z ว่าง (ไม่ใช้ค่าตัวอย่าง #14) */
+function dispYZX(d){
+  if(!d) return {Y:null,Z:null,X:null,noAtt:false};
+  const n=d.length, sc=adLiveScores(d), noAtt=!(typeof ATTENDANCE!=='undefined'&&ATTENDANCE[d[0]]) && d[n-1]!=='Approved';
+  const num=v=>{const t=Number(v);return isFinite(t)?t:null;};
+  return {Y:num(sc.Y), Z:noAtt?null:num(sc.Z), X:num(sc.X), noAtt};
+}
 function adLiveScores(d){
   const n=d.length; const Y=Number(d[n-5]), Z0=Number(d[n-4]), X0=Number(d[n-3]);
   const out={Y:d[n-5],Z:d[n-4],X:d[n-3],stale:false,liveZ:null,liveX:null};
@@ -17326,7 +17333,7 @@ async function closeCycle(id){
     const u = MASTER_USERS.find(x=>x[0]===d[0]) || [];
     const st = d[d.length-1];
     const grade = evalStatusRank(st)>=evalStatusRank('Calibrated') ? d[d.length-2] : ''; /* ไม่ export เกรดชั่วคราวของใบที่ยังไม่ Calibrate (#246) */
-    return [year,d[0],u[1]||d[1]||'',u[3]||'',u[4]||'',u[6]||'',d[3],st,d[d.length-5],d[d.length-4],d[d.length-3],appraisalExcelRow(d)[23]??'',grade,...attendanceExportCells(d[0])];
+    return [year,d[0],u[1]||d[1]||'',u[3]||'',u[4]||'',u[6]||'',d[3],st,dispYZX(d).Y,(dispYZX(d).Z??''),dispYZX(d).X,appraisalExcelRow(d)[23]??'',grade,...attendanceExportCells(d[0])];
   }).concat(noDraft.map(u=>[year,u[0],u[1],u[3]||'',u[4]||'',u[6]||'','','ยังไม่ส่งแบบประเมิน','','','','','',...attendanceExportCells(u[0])]));
   if(rows.length) downloadCsv('ปิดรอบ_'+year+'_สรุปทั้งรอบ_'+Date.now()+'.csv',
     ['รอบ','รหัสพนักงาน','ชื่อ-สกุล','กลุ่มงาน','ส่วน','ฝ่าย','ระดับแบบฟอร์ม','สถานะ','คะแนนผลงาน (Y)','คะแนนเวลาทำงาน (Z)','คะแนนรวม (X)','คะแนน KPI','เกรด',...ATT_EXPORT_HEADERS], rows);

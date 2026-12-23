@@ -9123,6 +9123,8 @@ touches employee/attendance/evaluation data.
 
 390. **ปุ่ม "🛠️ ซิงก์ Z ใบ Approved" (หน้า "ใบประเมินทั้งหมด", Super Admin เท่านั้น) — ต่อจาก #389.** `adSyncApprovedZ()` แก้เฉพาะ Z และ X (X−Z เดิม+Z สด) ของใบ Approved ที่ Z ไม่ตรงข้อมูลเวลา; Y/เกรด/สถานะคงเดิม, ต้อง confirm + เหตุผล ≥5 ตัวอักษร, Audit Log ต่อใบ, push Appraisals, ไม่ทำงานในรอบที่ปิด. ปุ่มซ่อนสำหรับ role อื่น. ทดสอบ: `tests/ad-sync-approved-z.test.js`.
 
+391. **คะแนน Z/X ที่แสดงในทุกหน้า/Export ต้องเป็นค่าสดจากข้อมูลเวลา ไม่ใช่ snapshot ในใบ (ต่อจาก #385–#390).** `dispYZX(d)` (ห่อ `adLiveScores`) ใช้ที่หน้า "2. ประเมินทีมงาน" (ตาราง+Export), `yzCells` (คิว L2–L4/MD), Calibration (ตาราง/preview/Export/ตัวตัดสินอันดับตาม Z), Export ปิดรอบ และหน้าต่างเปรียบเทียบ: ใบที่ไม่ Approved ใช้ Z สด, X=X−Z เดิม+Z สด; Approved คงค่าที่บันทึก; **คนไม่มีแถวใน `ATTENDANCE` แสดง Z เป็น "—"/ว่าง (ไม่ใช้ค่าตัวอย่างเต็ม 30, #14)**. ที่ไม่แก้โดยเจตนา: หน้า "8. ผลประเมิน" ของพนักงาน (แสดงตามที่บันทึกและส่งผล). เทสต์เก่าที่ seed ใบโดยไม่มี attendance ต้องเพิ่มแถว `ATTENDANCE`. ทดสอบ: `tests/live-z-everywhere.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:

@@ -5,6 +5,7 @@ const {open,ok,done,INJECT}=require('./helpers');
   const r=await p.evaluate(()=>{
     const cy=getCurrentEvalCycleYear();
     ['C1','C2'].forEach(c=>__emp(c,{name:'พนง'+c,role:'emp',level:'op'}));
+    ['C1','C2'].forEach(c=>{ATTENDANCE[c]={absentDay:0,lateCount:0,earlyCount:0,sickDay:0,personalDay:0};});
     const mk=(c,y,z,st)=>[c,'x',cy,'op',1,2,3,4,5,6,7,8,9,10,11,y,z,y+z,'B',st];
     saveDrafts([mk('C1',40,20,'Acknowledged'),mk('C2',60,30,'Acknowledged')]);
     __login(MASTER_USERS.find(u=>u[2]==='admin')||MASTER_USERS[0]);
