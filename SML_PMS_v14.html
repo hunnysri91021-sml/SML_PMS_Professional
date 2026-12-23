@@ -14392,6 +14392,7 @@ function getReportData(){
         else { X = Math.round((X - Z + live)*100)/100; Z = Math.round(live*100)/100; }
       }
     }
+    else if(d && d[d.length-1]!=='Approved') Z = null; /* #392: ไม่มีข้อมูลเวลา → Z ว่าง ไม่ใช้ค่า snapshot/ตัวอย่าง (#14) */
     return {
       code:u[0], name:u[1], group:u[3], dept:u[6]||u[4]||'—',
       Y: d ? Number(d[d.length-5]) : null, Z, X, zStale,
@@ -14436,7 +14437,7 @@ function buildRaiseReport(asOfIso, pct){
     const u=MASTER_USERS.find(x=>x[0]===r.code)||[];
     const dr=findCurrentCycleDraft(drafts, r.code, cyc);
     let raw='',Y='',Z='',X='',grade='';
-    if(dr){ raw=0; for(let k=4;k<=17;k++) raw+=Number(dr[k])||0; Y=r.Y; Z=r.Z; X=r.X; grade=r.grade||''; }
+    if(dr){ raw=0; for(let k=4;k<=17;k++) raw+=Number(dr[k])||0; Y=r.Y; Z=r.Z??''; X=r.X; grade=r.grade||''; }
     const a=ATTENDANCE[r.code]||null;
     /* #386: วัน/ชม. ทดหน่วยจากนาทีรวม (1 วัน = 8 ชม.) เหมือนฟอร์ม/Export อื่น — เดิมบวกชม.ดิบจึงได้เกิน 8 ชม. (เช่น 13 วัน 9 ชม.) */
     const lm=a?(leaveMinutes(a,'personal')+leaveMinutes(a,'sick')):0, sp=splitLeaveMinutes(lm);
