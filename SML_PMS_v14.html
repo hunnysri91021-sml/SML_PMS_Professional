@@ -2932,7 +2932,7 @@ img,svg,canvas{max-width:100%}
   <section class="page" id="pg-alldrafts">
     <div class="ph"><div><h2>📑 ใบประเมินทั้งหมด (Admin)</h2>
       <p>ดูใบประเมินทุกสถานะของทุกคน (รวม Draft) จากข้อมูลที่ sync มาในเครื่องนี้ — กด "ดึงจาก Excel" ก่อนถ้าไม่ครบ</p></div>
-      <div class="ph-act"><button class="btn" onclick="adSyncAllDrafts()">🔄 ดึงจาก Excel</button><button class="btn" onclick="adExportAllDrafts()">📊 Export Excel</button></div></div>
+      <div class="ph-act"><button class="btn" onclick="adSyncAllDrafts()">🔄 ดึงจาก Excel</button><button class="btn" onclick="adExportAllDrafts()">📊 Export Excel</button><button class="btn btn-p" id="adRecalcZBtn" title="ตรวจว่า Z ที่บันทึกในใบประเมินตรงกับข้อมูลเวลาทำงานล่าสุดหรือไม่ แล้วคำนวณใหม่ให้ (เกรดไม่เปลี่ยน)" onclick="adRecalcStaleZ()">🧮 ตรวจ/คำนวณ Z ใหม่</button></div></div>
     <div class="card" style="padding:12px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <input id="adSearch" placeholder="ค้นหารหัส/ชื่อ" oninput="renderAllDrafts()" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px">
       <select id="adCycle" onchange="renderAllDrafts()" style="padding:7px"></select>
@@ -17087,6 +17087,36 @@ function renderAllDrafts(){
     const nm=u?u[1]:(d[1]||'');
     return `<tr><td>${escH(d[0])}</td><td>${escH(nm)}${u?'':' <small style="color:#dc2626">(ไม่พบในระบบ)</small>'}</td><td>${escH(u?u[6]:'')}</td><td>${escH(d[2])}</td><td>${escH(d[3])}</td><td>${CYCLE_PARTICIPANT_STATUS_TH[d[n-1]]||escH(d[n-1])}</td><td>${escH(d[n-5])}</td><td>${escH(d[n-4])}</td><td>${escH(d[n-3])}</td><td><button class="btn" onclick="openReviewerForm('${escJs(d[3])}','${escJs(nm)}','${escJs(d[0])}','${escJs(u?u[7]:'')}','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button>${isSuperAdmin()?` <button class="btn" title="Super Admin: แก้ไขคะแนนได้ทุกสถานะ (ต้องระบุเหตุผล)" onclick="openGmEditForm('${escJs(d[3])}','${escJs(nm)}','${escJs(d[0])}','${escJs(d[2])}','SA')">✏️ แก้ไข (Super)</button> <button class="btn btn-dg" title="Super Admin: ตีกลับไปขั้นใดก็ได้" onclick="superReturnDraft('${escJs(d[0])}','${escJs(d[2])}','${escJs(d[3])}')">↩️ ตีกลับ (Super)</button>`:''}</td></tr>`;
   }).join(''):'<tr><td colspan="10" style="text-align:center;color:#94a3b8;padding:18px">ไม่พบรายการ</td></tr>';
+}
+/* #385: Z ที่บันทึกในใบประเมินเป็น snapshot ตอนบันทึก — ถ้าข้อมูลเวลามาทีหลัง/แก้ภายหลัง รายงานจะโชว์ Z เก่า (เช่น วันลา 20 วันแต่ Z=30)
+   ตรวจทุกใบของรอบที่เลือก: มีข้อมูลเวลา + Z ไม่ตรงค่าสด → คำนวณใหม่ (recalcKpiScoreForRecord, เกรด/สถานะไม่เปลี่ยน) ยกเว้น Approved (ปิดจบ ต้องใช้ ✏️ Super Admin)
+   ไม่มีแถวเวลา = ไม่แตะ (ไม่ใช้ค่าตัวอย่าง #14) แต่รายงานรายชื่อ */
+function adStaleZScan(cycle){
+  const stale=[], approved=[], missing=[];
+  getDrafts().forEach(d=>{
+    if(String(d[2])!==String(cycle)) return;
+    const code=d[0], st=d[d.length-1];
+    if(!ATTENDANCE[code]){ missing.push(code); return; }
+    const live=computeZScore(d[3],code).score, stored=Number(d[d.length-4]);
+    if(!isFinite(stored)||Math.abs(live-stored)<=0.005) return;
+    (st==='Approved'?approved:stale).push({code,stored,live,level:d[3]});
+  });
+  return {stale,approved,missing};
+}
+function adRecalcStaleZ(){
+  if(!isAdminOrSysadmin()){ smlToast('เฉพาะ Admin/HR เท่านั้น','warn'); return; }
+  const cycle=document.getElementById('adCycle')?.value||getCurrentEvalCycleYear();
+  const {stale,approved,missing}=adStaleZScan(cycle);
+  const nm=c=>{const u=MASTER_USERS.find(x=>x[0]===c);return (u?u[1]:c)+' ('+c+')';};
+  const list=(a,f)=>a.slice(0,8).map(f).join('\n')+(a.length>8?'\n… และอีก '+(a.length-8)+' คน':'');
+  let msg=`ตรวจรอบ ${cycle}:\n• Z ไม่ตรงข้อมูลเวลาล่าสุด (คำนวณใหม่ได้) ${stale.length} ใบ\n• ไม่ตรงแต่ Approved แล้ว (ต้องแก้ด้วย Super Admin) ${approved.length} ใบ\n• ไม่มีข้อมูลเวลาในเครื่อง ${missing.length} ใบ`;
+  if(stale.length) msg+='\n\nจะคำนวณใหม่:\n'+list(stale,x=>`${nm(x.code)}: ${x.stored.toFixed(2)} → ${x.live.toFixed(2)}`)+'\n(เกรด/สถานะไม่เปลี่ยน — ต้องรัน Bell Curve ใหม่ถ้าเกรดต้องตามคะแนน)';
+  if(approved.length) msg+='\n\nApproved ที่ Z ไม่ตรง:\n'+list(approved,x=>`${nm(x.code)}: ${x.stored.toFixed(2)} ควรเป็น ${x.live.toFixed(2)}`);
+  if(!stale.length){ alert(msg); return; }
+  if(!confirm(msg+'\n\nดำเนินการคำนวณใหม่?')) return;
+  let n=0; stale.forEach(x=>{ if(recalcKpiScoreForRecord(x.code,cycle,true)) n++; });
+  renderWorkflowPages(); renderAllDrafts();
+  smlToast(`คำนวณ Z ใหม่แล้ว ${n} ใบ`+(approved.length?` · เหลือ Approved ${approved.length} ใบที่ต้องแก้ด้วย Super Admin`:''),'ok');
 }
 async function adSyncAllDrafts(){ if(typeof ms365SyncAppraisals==='function') await ms365SyncAppraisals(false); renderAllDrafts(); }
 function adExportAllDrafts(){
