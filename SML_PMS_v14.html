@@ -2932,7 +2932,7 @@ img,svg,canvas{max-width:100%}
   <section class="page" id="pg-alldrafts">
     <div class="ph"><div><h2>📑 ใบประเมินทั้งหมด (Admin)</h2>
       <p>ดูใบประเมินทุกสถานะของทุกคน (รวม Draft) จากข้อมูลที่ sync มาในเครื่องนี้ — กด "ดึงจาก Excel" ก่อนถ้าไม่ครบ</p></div>
-      <div class="ph-act"><button class="btn" onclick="adSyncAllDrafts()">🔄 ดึงจาก Excel</button><button class="btn" onclick="adExportAllDrafts()">📊 Export Excel</button><button class="btn btn-p" id="adRecalcZBtn" title="ตรวจว่า Z ที่บันทึกในใบประเมินตรงกับข้อมูลเวลาทำงานล่าสุดหรือไม่ แล้วคำนวณใหม่ให้ (เกรดไม่เปลี่ยน)" onclick="adRecalcStaleZ()">🧮 ตรวจ/คำนวณ Z ใหม่</button></div></div>
+      <div class="ph-act"><button class="btn" onclick="adSyncAllDrafts()">🔄 ดึงจาก Excel</button><button class="btn" onclick="adExportAllDrafts()">📊 Export Excel</button><button class="btn btn-p" id="adRecalcZBtn" title="ตรวจว่า Z ที่บันทึกในใบประเมินตรงกับข้อมูลเวลาทำงานล่าสุดหรือไม่ แล้วคำนวณใหม่ให้ (เกรดไม่เปลี่ยน)" onclick="adRecalcStaleZ()">🧮 ตรวจ/คำนวณ Z ใหม่</button><button class="btn btn-dg" id="adSyncApprovedZBtn" style="display:none" title="Super Admin: ปรับ Z/X ของใบ Approved ให้ตรงข้อมูลเวลา (เกรด/สถานะคงเดิม)" onclick="adSyncApprovedZ()">🛠️ ซิงก์ Z ใบ Approved</button></div></div>
     <div class="card" style="padding:12px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <input id="adSearch" placeholder="ค้นหารหัส/ชื่อ" oninput="renderAllDrafts()" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px">
       <select id="adCycle" onchange="renderAllDrafts()" style="padding:7px"></select>
@@ -17107,6 +17107,7 @@ function renderAllDrafts(){
   });
   const lvEl=document.getElementById('adLvl');
   if(lvEl){ const cur=lvEl.value; lvEl.innerHTML='<option value="">ทุกระดับแบบฟอร์ม</option>'+(typeof LV_KEYS!=='undefined'?LV_KEYS:['op','of','ldr','mgr']).map(k=>`<option value="${k}">${escH((LEVEL_CONFIG[k]&&LEVEL_CONFIG[k].label)||k)}</option>`).join(''); lvEl.value=cur; }
+  const _sb=document.getElementById('adSyncApprovedZBtn'); if(_sb) _sb.style.display=isSuperAdmin()?'':'none';
   const rows=adRows();
   const noneN=rows.filter(r=>!r.d).length;
   document.getElementById('adCount').textContent=`แสดง ${rows.length} คน (มีใบ ${rows.length-noneN} · ยังไม่มีใบ ${noneN}) · ใบทั้งหมดในเครื่อง ${all.length}`;
@@ -17146,6 +17147,29 @@ function adRecalcStaleZ(){
   let n=0; stale.forEach(x=>{ if(recalcKpiScoreForRecord(x.code,cycle,true)) n++; });
   renderWorkflowPages(); renderAllDrafts();
   smlToast(`คำนวณ Z ใหม่แล้ว ${n} ใบ`+(approved.length?` · เหลือ Approved ${approved.length} ใบที่ต้องแก้ด้วย Super Admin`:''),'ok');
+}
+/* #390: Super Admin ซิงก์ Z/X ของใบ Approved ที่ไม่ตรงข้อมูลเวลา (คง Y/เกรด/สถานะ) — ต้องระบุเหตุผล + Audit + push */
+async function adSyncApprovedZ(){
+  if(!isSuperAdmin()){ smlToast('เฉพาะ Super Admin เท่านั้น','warn'); return; }
+  const cycle=document.getElementById('adCycle')?.value||getCurrentEvalCycleYear();
+  if(isCycleLocked(cycle)){ smlToast('รอบนี้ปิดแล้ว — ต้องเปิดรอบอีกครั้งก่อน','warn'); return; }
+  const {approved}=adStaleZScan(cycle);
+  if(!approved.length){ smlToast('ไม่มีใบ Approved ที่ Z ไม่ตรงข้อมูลเวลา','ok'); return; }
+  const nm=c=>{const u=MASTER_USERS.find(x=>x[0]===c);return (u?u[1]:c)+' ('+c+')';};
+  if(!confirm(`รอบ ${cycle}: ใบ Approved ที่ Z ไม่ตรงข้อมูลเวลา ${approved.length} ใบ\n`+approved.slice(0,8).map(x=>`${nm(x.code)}: Z ${x.stored.toFixed(2)} → ${x.live.toFixed(2)}`).join('\n')+(approved.length>8?'\n… และอีก '+(approved.length-8)+' ใบ':'')+'\n\nจะแก้เฉพาะ Z และ X (Y/เกรด/สถานะคงเดิม) ดำเนินการต่อ?')) return;
+  const reason=(prompt('ระบุเหตุผลการปรับ (อย่างน้อย 5 ตัวอักษร):','ปรับ Z ให้ตรงข้อมูลเวลาทำงานจริง')||'').trim();
+  if(reason.length<5){ smlToast('ต้องระบุเหตุผลอย่างน้อย 5 ตัวอักษร — ยกเลิก','warn'); return; }
+  const drafts=getDrafts(); let n=0;
+  approved.forEach(x=>{
+    const d=findCurrentCycleDraft(drafts,x.code,cycle); if(!d||d[d.length-1]!=='Approved') return;
+    const L=d.length, z0=Number(d[L-4]), x0=Number(d[L-3]);
+    d[L-4]=+x.live.toFixed(2); d[L-3]=+(x0-z0+x.live).toFixed(2); n++;
+    appendAuditLog('evaluation','Super Admin ซิงก์ Z ของใบ Approved',x.code,`Z ${z0.toFixed(2)} → ${x.live.toFixed(2)}, X ${x0.toFixed(2)} → ${d[L-3].toFixed(2)} | เหตุผล: ${reason}`);
+  });
+  saveDrafts(drafts);
+  drafts.filter(d=>d[d.length-1]==='Approved'&&String(d[2])===String(cycle)&&approved.some(a=>a.code===d[0])).forEach(d=>pushDraftRowToExcel(d,'ซิงก์ Z (Super Admin)'));
+  renderWorkflowPages(); renderAllDrafts();
+  smlToast(`ซิงก์ Z แล้ว ${n} ใบ (เกรดคงเดิม)`,'ok');
 }
 async function adSyncAllDrafts(){ if(typeof ms365SyncAppraisals==='function') await ms365SyncAppraisals(false); renderAllDrafts(); }
 /* #389: ค่า Y/Z/X ที่แสดงในรายการ "ใบประเมินทั้งหมด" ให้ตรงกับฟอร์ม (Z สดจากข้อมูลเวลา). Approved = คงค่าที่บันทึก แต่ติดธง stale + ค่าสด */

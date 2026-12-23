@@ -9121,6 +9121,8 @@ touches employee/attendance/evaluation data.
 
 389. **หน้า "ใบประเมินทั้งหมด (Admin)" และ Export แสดง Y/Z/X ที่บันทึกไว้ (snapshot) ซึ่งไม่ตรงกับฟอร์มที่คำนวณ Z สดจากข้อมูลเวลา (เช่น 90526 Approved แสดง Z=30).** `adLiveScores(d)` ตัวเดียวใช้ทั้งตารางและ Export: ใบที่ยังไม่ Approved ใช้ Z สด/X ปรับตาม (เหมือน #386); Approved คงค่าที่บันทึกแต่ติด ⚠️ "ควรเป็น Z/X" (Export ต่อท้ายสถานะ) — ผลที่ปิดจบไม่ถูกแก้เงียบๆ ให้ Super Admin แก้ด้วย ✏️. ทดสอบ: `tests/all-drafts-live-z.test.js`.
 
+390. **ปุ่ม "🛠️ ซิงก์ Z ใบ Approved" (หน้า "ใบประเมินทั้งหมด", Super Admin เท่านั้น) — ต่อจาก #389.** `adSyncApprovedZ()` แก้เฉพาะ Z และ X (X−Z เดิม+Z สด) ของใบ Approved ที่ Z ไม่ตรงข้อมูลเวลา; Y/เกรด/สถานะคงเดิม, ต้อง confirm + เหตุผล ≥5 ตัวอักษร, Audit Log ต่อใบ, push Appraisals, ไม่ทำงานในรอบที่ปิด. ปุ่มซ่อนสำหรับ role อื่น. ทดสอบ: `tests/ad-sync-approved-z.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:
