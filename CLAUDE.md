@@ -9119,6 +9119,8 @@ touches employee/attendance/evaluation data.
 
 388. **Super Admin/L2–L4 กด "แก้ไข" แล้วบอก "ไม่มีที่ให้แก้" — ตารางคะแนนอยู่ใต้การ์ดเตือน/รายละเอียดเวลายาวๆ จึงไม่เห็นว่าแก้ได้.** `openGmEditForm` เพิ่มแถบแนะนำ `#gmEditHint` (sticky) บอกให้กดปุ่มเกรดในส่วนที่ 1 แล้วกด "บันทึกการแก้ไข" และเลื่อนไปที่ตารางคะแนนอัตโนมัติ. ตรรกะบันทึกไม่เปลี่ยน. ทดสอบ: `tests/gm-edit-hint.test.js`.
 
+389. **หน้า "ใบประเมินทั้งหมด (Admin)" และ Export แสดง Y/Z/X ที่บันทึกไว้ (snapshot) ซึ่งไม่ตรงกับฟอร์มที่คำนวณ Z สดจากข้อมูลเวลา (เช่น 90526 Approved แสดง Z=30).** `adLiveScores(d)` ตัวเดียวใช้ทั้งตารางและ Export: ใบที่ยังไม่ Approved ใช้ Z สด/X ปรับตาม (เหมือน #386); Approved คงค่าที่บันทึกแต่ติด ⚠️ "ควรเป็น Z/X" (Export ต่อท้ายสถานะ) — ผลที่ปิดจบไม่ถูกแก้เงียบๆ ให้ Super Admin แก้ด้วย ✏️. ทดสอบ: `tests/all-drafts-live-z.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:

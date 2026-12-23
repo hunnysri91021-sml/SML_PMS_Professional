@@ -17112,9 +17112,9 @@ function renderAllDrafts(){
   document.getElementById('adCount').textContent=`แสดง ${rows.length} คน (มีใบ ${rows.length-noneN} · ยังไม่มีใบ ${noneN}) · ใบทั้งหมดในเครื่อง ${all.length}`;
   document.getElementById('adRows').innerHTML=rows.length?rows.map(({d,u})=>{
     if(!d) return `<tr style="background:#f8fafc"><td>${escH(u[0])}</td><td>${escH(u[1])}</td><td>${escH(u[6])}</td><td>${escH(cyV||getCurrentEvalCycleYear())}</td><td>—</td><td><span style="color:#94a3b8">⚪ ยังไม่มีใบประเมิน</span></td><td>—</td><td>—</td><td>—</td><td></td></tr>`;
-    const n=d.length;
+    const n=d.length; const sc=adLiveScores(d);
     const nm=u?u[1]:(d[1]||'');
-    return `<tr><td>${escH(d[0])}</td><td>${escH(nm)}${u?'':' <small style="color:#dc2626">(ไม่พบในระบบ)</small>'}</td><td>${escH(u?u[6]:'')}</td><td>${escH(d[2])}</td><td>${escH(d[3])}</td><td>${CYCLE_PARTICIPANT_STATUS_TH[d[n-1]]||escH(d[n-1])}</td><td>${escH(d[n-5])}</td><td>${escH(d[n-4])}</td><td>${escH(d[n-3])}</td><td><button class="btn" onclick="openReviewerForm('${escJs(d[3])}','${escJs(nm)}','${escJs(d[0])}','${escJs(u?u[7]:'')}','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button>${isSuperAdmin()?` <button class="btn" title="Super Admin: แก้ไขคะแนนได้ทุกสถานะ (ต้องระบุเหตุผล)" onclick="openGmEditForm('${escJs(d[3])}','${escJs(nm)}','${escJs(d[0])}','${escJs(d[2])}','SA')">✏️ แก้ไข (Super)</button> <button class="btn btn-dg" title="Super Admin: ตีกลับไปขั้นใดก็ได้" onclick="superReturnDraft('${escJs(d[0])}','${escJs(d[2])}','${escJs(d[3])}')">↩️ ตีกลับ (Super)</button>`:''}</td></tr>`;
+    return `<tr><td>${escH(d[0])}</td><td>${escH(nm)}${u?'':' <small style="color:#dc2626">(ไม่พบในระบบ)</small>'}</td><td>${escH(u?u[6]:'')}</td><td>${escH(d[2])}</td><td>${escH(d[3])}</td><td>${CYCLE_PARTICIPANT_STATUS_TH[d[n-1]]||escH(d[n-1])}</td><td>${escH(sc.Y)}</td><td>${escH(sc.Z)}${sc.stale?` <span title="ผลที่อนุมัติแล้วบันทึก Z นี้ แต่ข้อมูลเวลาปัจจุบันให้ Z ${sc.liveZ} (X ${sc.liveX}) — Super Admin แก้ด้วย ✏️" style="color:#dc2626;cursor:help">⚠️ ควรเป็น ${sc.liveZ}</span>`:''}</td><td>${escH(sc.X)}${sc.stale?` <span style="color:#dc2626">⚠️ ${sc.liveX}</span>`:''}</td><td><button class="btn" onclick="openReviewerForm('${escJs(d[3])}','${escJs(nm)}','${escJs(d[0])}','${escJs(u?u[7]:'')}','${escJs(d[2])}',true)">ดูแบบฟอร์ม</button>${isSuperAdmin()?` <button class="btn" title="Super Admin: แก้ไขคะแนนได้ทุกสถานะ (ต้องระบุเหตุผล)" onclick="openGmEditForm('${escJs(d[3])}','${escJs(nm)}','${escJs(d[0])}','${escJs(d[2])}','SA')">✏️ แก้ไข (Super)</button> <button class="btn btn-dg" title="Super Admin: ตีกลับไปขั้นใดก็ได้" onclick="superReturnDraft('${escJs(d[0])}','${escJs(d[2])}','${escJs(d[3])}')">↩️ ตีกลับ (Super)</button>`:''}</td></tr>`;
   }).join(''):'<tr><td colspan="10" style="text-align:center;color:#94a3b8;padding:18px">ไม่พบรายการ</td></tr>';
 }
 /* #385: Z ที่บันทึกในใบประเมินเป็น snapshot ตอนบันทึก — ถ้าข้อมูลเวลามาทีหลัง/แก้ภายหลัง รายงานจะโชว์ Z เก่า (เช่น วันลา 20 วันแต่ Z=30)
@@ -17148,8 +17148,22 @@ function adRecalcStaleZ(){
   smlToast(`คำนวณ Z ใหม่แล้ว ${n} ใบ`+(approved.length?` · เหลือ Approved ${approved.length} ใบที่ต้องแก้ด้วย Super Admin`:''),'ok');
 }
 async function adSyncAllDrafts(){ if(typeof ms365SyncAppraisals==='function') await ms365SyncAppraisals(false); renderAllDrafts(); }
+/* #389: ค่า Y/Z/X ที่แสดงในรายการ "ใบประเมินทั้งหมด" ให้ตรงกับฟอร์ม (Z สดจากข้อมูลเวลา). Approved = คงค่าที่บันทึก แต่ติดธง stale + ค่าสด */
+function adLiveScores(d){
+  const n=d.length; const Y=Number(d[n-5]), Z0=Number(d[n-4]), X0=Number(d[n-3]);
+  const out={Y:d[n-5],Z:d[n-4],X:d[n-3],stale:false,liveZ:null,liveX:null};
+  if(typeof ATTENDANCE!=='undefined' && ATTENDANCE[d[0]] && isFinite(Z0) && isFinite(X0)){
+    const live=computeZScore(d[3],d[0]).score;
+    if(Math.abs(live-Z0)>0.005){
+      const lz=Math.round(live*100)/100, lx=Math.round((X0-Z0+live)*100)/100;
+      if(d[n-1]==='Approved'){ out.stale=true; out.liveZ=lz; out.liveX=lx; }
+      else { out.Z=lz; out.X=lx; }
+    }
+  }
+  return out;
+}
 function adExportAllDrafts(){
-  const rows=adRows().map(({d,u,cyc})=>{if(!d) return [u[0],u[1],u[6],cyc||'','','ยังไม่มีใบประเมิน','','',''];const n=d.length;return [d[0],u?u[1]:(d[1]||''),u?u[6]:'',d[2],d[3],d[n-1],d[n-5],d[n-4],d[n-3]];});
+  const rows=adRows().map(({d,u,cyc})=>{if(!d) return [u[0],u[1],u[6],cyc||'','','ยังไม่มีใบประเมิน','','',''];const n=d.length;const sc=adLiveScores(d);return [d[0],u?u[1]:(d[1]||''),u?u[6]:'',d[2],d[3],d[n-1]+(sc.stale?' ⚠️ Z ไม่ตรงข้อมูลเวลา (ควรเป็น Z '+sc.liveZ+' / X '+sc.liveX+')':''),sc.Y,sc.Z,sc.X];});
   downloadCsv('ใบประเมินทั้งหมด.csv',['รหัส','ชื่อ-สกุล','ฝ่าย','รอบ','ระดับ','สถานะ','Y','Z','X'],rows);
 }
 function openCycleParticipantsModal(cycleId){
