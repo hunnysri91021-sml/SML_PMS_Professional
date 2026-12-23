@@ -9117,6 +9117,8 @@ touches employee/attendance/evaluation data.
 
 387. **ใบพิมพ์/PDF จากคิว (`buildEvalPrintPage`) แสดงวันลาจริงแต่ Z เป็นค่า snapshot ที่บันทึกไว้ (เช่น ลา 14 วันแต่ Z=30) ขัดกันในหน้าเดียว (ต่อจาก #385/#386).** ตอนนี้ใบที่ยังไม่ Approved และมีข้อมูลเวลา ใช้ Z สด + ปรับ X (Y/KPI คงเดิม) ตรงกับฟอร์ม/รายงาน; ใบ Approved คงค่าเดิมแต่พิมพ์กล่องเตือนสีแดง "ข้อมูลเวลาไม่ตรงกับคะแนน" ระบุ Z ที่บันทึก vs Z จากข้อมูลปัจจุบัน — ไม่แก้ผลที่ปิดจบเงียบๆ (ต้องให้ Super Admin ✏️ แก้). `printEvalForm` (พิมพ์จากหน้าประเมินตนเอง) คำนวณ Z สดอยู่แล้ว. ทดสอบ: `tests/print-live-z.test.js`.
 
+388. **Super Admin/L2–L4 กด "แก้ไข" แล้วบอก "ไม่มีที่ให้แก้" — ตารางคะแนนอยู่ใต้การ์ดเตือน/รายละเอียดเวลายาวๆ จึงไม่เห็นว่าแก้ได้.** `openGmEditForm` เพิ่มแถบแนะนำ `#gmEditHint` (sticky) บอกให้กดปุ่มเกรดในส่วนที่ 1 แล้วกด "บันทึกการแก้ไข" และเลื่อนไปที่ตารางคะแนนอัตโนมัติ. ตรรกะบันทึกไม่เปลี่ยน. ทดสอบ: `tests/gm-edit-hint.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:

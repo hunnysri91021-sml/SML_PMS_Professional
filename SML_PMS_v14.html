@@ -16650,6 +16650,12 @@ function openGmEditForm(lv,name,code,cycle,tier){
   ['reviewerHoldBtn','reviewerSubmitBtn','reviewerConfirmBtn'].forEach(id=>{ const e=q(id); if(e) e.style.display='none'; });
   const g=q('reviewerGmEditBtn'); if(g){ g.style.display=''; g.textContent='✏️ บันทึกการแก้ไข ('+gmEditTier+')'; }
   const t=q('reviewerSubtitle'); if(t) t.textContent=(t.textContent||'')+' · โหมดแก้ไขโดย '+gmEditTier+' (ต้องระบุเหตุผล)';
+  /* #388: ช่องแก้คะแนนอยู่ลึกในฟอร์ม (ใต้รายละเอียดเวลา) ผู้ใช้เปิดแล้วไม่เห็นที่แก้ — เพิ่มแถบแนะนำ + เลื่อนไปตารางคะแนนให้ */
+  { const area=q('reviewerFormArea'); if(area){ const old=q('gmEditHint'); if(old) old.remove();
+    const h=document.createElement('div'); h.id='gmEditHint'; h.className='al al-w'; h.style.cssText='margin-bottom:10px;position:sticky;top:0;z-index:2';
+    h.innerHTML='✏️ <b>โหมดแก้ไข ('+escH(gmEditTier)+')</b> — กดปุ่มเกรด A+/A/B/C+/C ในตาราง "ส่วนที่ 1" เพื่อแก้คะแนนแต่ละข้อ แล้วกด <b>"บันทึกการแก้ไข"</b> มุมขวาล่าง (ต้องระบุเหตุผล)';
+    area.insertBefore(h,area.firstChild);
+    const tb=area.querySelector('.reviewer-table-wrap'); if(tb&&tb.scrollIntoView) setTimeout(()=>{ try{tb.scrollIntoView({block:'start'});}catch(e){} },50); } }
 }
 async function saveGmEdit(){
   const code=currentReviewerCode, cycle=currentReviewerCycle, lv=currentReviewerLevel;
