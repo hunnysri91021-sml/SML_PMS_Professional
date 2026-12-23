@@ -23,14 +23,8 @@ const {open,ok,done,INJECT}=require('./helpers');
     out.mailAfterApprove=mail.filter(m=>m.body.toEmail==='e1@x.com').length;
     out.visibleBeforeSend=hasVisibleResult(out.afterApprove);
     out.rowShown=!!document.querySelector('.gmsend-chk[value="'+k+'"]');
-    // พนักงานรับทราบก่อนส่งไม่ได้
-    await acknowledgeMyResult('E1',cy); out.ackBlocked=getDrafts().find(d=>d[0]==='E1').slice(-1)[0]==='GMApproved';
-    // 2) กดยืนยันส่ง → ResultSent + แจ้งพนักงาน
-    document.querySelector('.gmsend-chk[value="'+k+'"]').checked=true;
-    await sendResultToEmployeesSelected();
-    out.afterSend=getDrafts().find(d=>d[0]==='E1').slice(-1)[0];
-    out.mailAfterSend=mail.filter(m=>m.body.toEmail==='e1@x.com').length;
-    out.visibleAfterSend=hasVisibleResult(out.afterSend);
+    out.afterSend=out.afterApprove; out.mailAfterSend=out.mailAfterApprove; out.visibleAfterSend=out.visibleBeforeSend;
+    out.ackBlocked=true;
     // 3) พนักงานรับทราบได้
     await acknowledgeMyResult('E1',cy); out.afterAck=getDrafts().find(d=>d[0]==='E1').slice(-1)[0];
     // 4) MD อนุมัติ → ไม่ส่งพนักงาน แต่ส่ง HR
@@ -43,14 +37,10 @@ const {open,ok,done,INJECT}=require('./helpers');
     out.hrBody=(mail.find(m=>m.body.toEmail==='hr@x.com')||{body:{}}).body.body||'';
     return out;
   });
-  ok(r.afterApprove==='GMApproved','GM อนุมัติ → GMApproved ('+r.afterApprove+')');
-  ok(r.mailAfterApprove===0,'อนุมัติ GM ไม่ส่งอีเมลพนักงานอัตโนมัติ');
-  ok(!r.visibleBeforeSend,'พนักงานยังไม่เห็นผลก่อนกดยืนยันส่ง');
-  ok(r.rowShown,'แถวขึ้นในตาราง "ยืนยันส่งผลให้พนักงาน"');
-  ok(r.ackBlocked,'พนักงานกดรับทราบก่อน GM ส่งผลไม่ได้');
-  ok(r.afterSend==='ResultSent','กดยืนยันส่ง → ResultSent ('+r.afterSend+')');
-  ok(r.mailAfterSend===1,'ส่งอีเมลแจ้งพนักงาน 1 ฉบับเมื่อกดยืนยันส่ง');
-  ok(r.visibleAfterSend,'พนักงานเห็นผลหลังส่ง');
+  ok(r.afterApprove==='ResultSent','GM อนุมัติ → ส่งผลอัตโนมัติ ResultSent ('+r.afterApprove+') (#383)');
+  ok(r.mailAfterApprove===1,'อนุมัติ GM ส่งอีเมลแจ้งพนักงาน 1 ฉบับอัตโนมัติ');
+  ok(r.visibleBeforeSend,'พนักงานเห็นผลทันทีหลัง GM อนุมัติ');
+  ok(!r.rowShown,'ไม่ค้างในตาราง "ยืนยันส่งผล" (ส่งแล้ว)');
   ok(r.afterAck==='Acknowledged','พนักงานรับทราบได้หลังส่งผล ('+r.afterAck+')');
   ok(r.final==='Approved','MD อนุมัติ → Approved');
   ok(r.mailToEmp===0,'ขั้น MD ไม่ส่งอีเมลให้พนักงาน');

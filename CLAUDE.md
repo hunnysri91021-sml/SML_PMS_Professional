@@ -9109,6 +9109,8 @@ touches employee/attendance/evaluation data.
 
 382. **เตือนเมื่อ "เลยกำหนด" (ต่อจาก #310).** `runReminderCron` เดิมส่งเฉพาะวันที่ตรง `remind` (ก่อน/ตรงวันครบกำหนด) — ขั้นที่เลยกำหนดแล้วไม่เคยถูกเตือน. ตอนนี้ถ้า `days<0` และ ≥ -`OVERDUE_MAX_DAYS`(14) และ `__autoremind__.overdue!==false` (ค่าเริ่มต้น=เปิด) จะส่งทุกวันที่ Cron รัน (dedupe ด้วย log key `cid|stepId|late` = วันนี้) ผู้รับเดิม (พนักงานที่ยังไม่ทำ + สรุป Admin/HR/กลุ่ม LINE) ข้อความ "⚠️ เลยกำหนดมาแล้ว N วัน", หัวอีเมล "เลยกำหนด", `item.overdue` ในผลดูตัวอย่าง. เว็บ: ช่องติ๊ก `arOverdue` ในการ์ดเตือนอัตโนมัติ (เก็บใน JSON เดิม) และ `previewAutoRemind` แสดง "เลยกำหนด N วัน". **Worker เปลี่ยน → ต้อง redeploy.** ทดสอบ: `tests/worker-cron-remind.test.js`.
 
+383. **GM อนุมัติแล้วส่งผลให้พนักงานอัตโนมัติ (ย้อนข้อกำหนด #238 ตามที่ผู้ใช้สั่ง).** `approveGmSelected()` ตอนนี้ `confirm()` ก่อน (บอกว่าจะส่งผลทันที) แล้วเรียก `_sendResultCore(keys,comment)` (แกนที่แยกออกจาก `sendResultToEmployeesSelected` — GMApproved → ResultSent, push Approvals/Appraisals, Audit Log, `notifyEmployeeOfApproval`, `markResultNotified(...,'auto')`) ต่อท้ายทันที พนักงานเห็นผล/รับทราบได้เลย. ตาราง "ยืนยันส่งผลให้พนักงาน" + ปุ่ม `sendResultToEmployeesSelected()` ยังอยู่เป็นทางสำรองสำหรับใบที่ค้าง `GMApproved` (สายที่ไม่มี GM ข้ามขั้น #271/#365, หรือส่งครั้งก่อนล้มเหลว). เกรดยังซ่อนจนอนุมัติขั้นสุดท้ายตามเดิม (#156). ทดสอบ: `tests/result-send.test.js`.
+
 ## Verification checklist for any change to this file
 
 Before considering a change to `SML_PMS_v14.html` done:
