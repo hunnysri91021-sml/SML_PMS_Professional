@@ -14382,11 +14382,19 @@ function getReportData(){
   const cycleNow = (typeof getCurrentEvalCycleYear==='function') ? getCurrentEvalCycleYear() : '2569';
   return MASTER_USERS.filter(u=>u[12]==='active' && u[20]!=='1').filter(u=>!scoped || scoped.has(u[0])).map(u=>{
     const d = findCurrentCycleDraft(drafts, u[0], cycleNow);
+    /* #386: Z ในใบเป็น snapshot ตอนบันทึก (อาจเก่ากว่าข้อมูลเวลาล่าสุด) — ฟอร์มประเมินคำนวณสด รายงานต้องตรงกับฟอร์ม:
+       ใบที่ยังไม่ Approved และมีข้อมูลเวลา → ใช้ Z สด และ X = X เดิม − Z เดิม + Z สด (คง Y/KPI); Approved = ปิดจบ คงค่าเดิมแต่ติดธง zStale */
+    let Z = d ? Number(d[d.length-4]) : null, X = d ? Number(d[d.length-3]) : null, zStale=false;
+    if(d && ATTENDANCE[u[0]]){
+      const live = computeZScore(d[3], u[0]).score;
+      if(isFinite(Z) && Math.abs(live-Z)>0.005){
+        if(d[d.length-1]==='Approved') zStale=true;
+        else { X = Math.round((X - Z + live)*100)/100; Z = Math.round(live*100)/100; }
+      }
+    }
     return {
       code:u[0], name:u[1], group:u[3], dept:u[6]||u[4]||'—',
-      Y: d ? Number(d[d.length-5]) : null,
-      Z: d ? Number(d[d.length-4]) : null,
-      X: d ? Number(d[d.length-3]) : null,
+      Y: d ? Number(d[d.length-5]) : null, Z, X, zStale,
       grade: (d && canSeeGradeForStatus(d[d.length-1])) ? d[d.length-2] : null,
       status: d ? d[d.length-1] : 'ยังไม่ประเมิน'
     };
@@ -14428,10 +14436,12 @@ function buildRaiseReport(asOfIso, pct){
     const u=MASTER_USERS.find(x=>x[0]===r.code)||[];
     const dr=findCurrentCycleDraft(drafts, r.code, cyc);
     let raw='',Y='',Z='',X='',grade='';
-    if(dr){ raw=0; for(let k=4;k<=17;k++) raw+=Number(dr[k])||0; Y=dr[dr.length-5]; Z=dr[dr.length-4]; X=dr[dr.length-3]; grade=r.grade||''; }
+    if(dr){ raw=0; for(let k=4;k<=17;k++) raw+=Number(dr[k])||0; Y=r.Y; Z=r.Z; X=r.X; grade=r.grade||''; }
     const a=ATTENDANCE[r.code]||null;
-    const days=a?((+a.personalDay||0)+(+a.sickDay||0)):'';
-    const hrs=a?((+a.personalHr||0)+(+a.sickHr||0)):'';
+    /* #386: วัน/ชม. ทดหน่วยจากนาทีรวม (1 วัน = 8 ชม.) เหมือนฟอร์ม/Export อื่น — เดิมบวกชม.ดิบจึงได้เกิน 8 ชม. (เช่น 13 วัน 9 ชม.) */
+    const lm=a?(leaveMinutes(a,'personal')+leaveMinutes(a,'sick')):0, sp=splitLeaveMinutes(lm);
+    const days=a?sp.days:'';
+    const hrs=a?sp.hours:'';
     const t=raiseTenure(u[14], asOfIso), n=4+i;
     return [i+1,r.code,r.name,u[7]||'',u[4]||'',u[6]||'',fixThaiDateYear(u[14])||'',t.y,t.m,'',raw,Y,days,hrs,Z,X,grade,(grade&&pct[grade]!==undefined)?pct[grade]:'',
       '=IF(J'+n+'="","",ROUND(J'+n+'*N(R'+n+')/100,2))','=IF(J'+n+'="","",J'+n+'+S'+n+')',''];
@@ -14478,7 +14488,7 @@ function exportIndividualSummary(){
       const rawv = i=>{ if(!dr) return ''; const v=dr[i]; return (v===undefined||v===null||v==='')?'':Number(v); };
       const raws = Array.from({length:14},(_,i)=>rawv(4+i));
       const rawSum = dr ? raws.reduce((a,v)=>a+(v===''?0:v),0) : '';
-      return [r.code,r.name,r.group,r.dept, r.Y??'', r.Z??'', r.X??'', kpi, r.grade??'', r.status, rawSum, ...raws];
+      return [r.code,r.name,r.group,r.dept, r.Y??'', r.Z??'', r.X??'', kpi, r.grade??'', r.status+(r.zStale?' ⚠️ Z ไม่ตรงข้อมูลเวลา (Approved แล้ว — แก้ด้วย Super Admin)':''), rawSum, ...raws];
     }));
   smlToast('Export สรุปผลรายบุคคลแล้ว ('+rows.length+' คน)','ok');
 }
