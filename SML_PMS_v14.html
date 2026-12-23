@@ -13194,7 +13194,6 @@ async function approveGmSelected(){
   keys = await guardFreshStatus(keys,'L2Reviewed');
   if(!keys.length) return;
   const _gate = bulkReconfirmGate(keys); if(!_gate.ok) return;
-  if(!confirm('ยืนยันอนุมัติ '+keys.length+' รายการ?\n\nเมื่ออนุมัติแล้ว ระบบจะส่งผลการประเมิน (Y/Z/X) ให้พนักงานทางอีเมล/LINE ทันที และพนักงานจะกดรับทราบได้ (เกรดยังไม่แสดงจนกว่าจะอนุมัติขั้นสุดท้าย)')) return;
   const drafts = getDrafts();
   const rows = keys.map(k=>drafts.find(d=>draftKey(d)===k)).filter(Boolean);
   const prevActors = {};
@@ -13204,11 +13203,9 @@ async function approveGmSelected(){
   keys.forEach(k=>{ const [empCode,cycle]=k.split('|'); pushApprovalRecordToExcel(empCode,cycle,'GMApproved',_rc[k]||''); });
   if(typeof appendAuditLog==='function') appendAuditLog('evaluation','อนุมัติ GM', keys.length+' รายการ', keys.map(k=>k.split('|')[0]).join(', '));
   for(const k of keys){ const [empCode,cycle]=k.split('|'); await notifyPrevTierOnAdvance(empCode,cycle,prevActors[k]).catch(()=>null); }
-  /* #383: ผู้ใช้สั่งให้ GM อนุมัติแล้วส่งผลให้พนักงานอัตโนมัติ (แทนขั้นกดยืนยันส่งของ #238) —
-     ใช้แกนส่งตัวเดียวกับปุ่ม "ยืนยันส่งผลให้พนักงาน" (ที่ยังอยู่เป็นทางสำรองสำหรับใบที่ค้าง GMApproved เช่น สายที่ข้ามขั้น GM) */
-  const _sendKeys = keys.filter(k=>{ const d=getDrafts().find(x=>draftKey(x)===k); return d && d[d.length-1]==='GMApproved'; });
-  const _r = await _sendResultCore(_sendKeys,'GM อนุมัติและส่งผลการประเมินให้พนักงานอัตโนมัติ');
-  smlToast('อนุมัติ GM แล้ว '+keys.length+' รายการ · ส่งผลให้พนักงาน '+_sendKeys.length+' คน'+_r.msg,'ok');
+  /* #238: ไม่ส่งอีเมล/LINE ให้พนักงานอัตโนมัติตอนอนุมัติแล้ว — ผู้ใช้สั่งให้ต้องกด "ยืนยันส่งผลให้พนักงาน"
+     (sendResultToEmployeesSelected) ก่อน พนักงานจึงจะเห็นผลและรับทราบได้ */
+  smlToast('อนุมัติ GM แล้ว '+keys.length+' รายการ — ไปกด "📤 ยืนยันส่งผลให้พนักงาน" ในตารางด้านล่างเพื่อส่งผลให้พนักงานรับทราบ','ok');
 }
 /* #238: GM (หรือผู้ทำแทน) กด "ยืนยันส่งผลให้พนักงาน" — เปลี่ยนสถานะ GMApproved → ResultSent (ทุกเครื่องเห็นตรงกันผ่าน Appraisals)
    แล้วส่งอีเมล/LINE ให้พนักงานรับทราบ (ย้ายมาจาก approveGmSelected เดิมที่ส่งอัตโนมัติทันที) */
@@ -13218,16 +13215,10 @@ async function sendResultToEmployeesSelected(){
   keys = await guardFreshStatus(keys,'GMApproved');
   if(!keys.length) return;
   if(!confirm('ยืนยันส่งผลการประเมินให้พนักงาน '+keys.length+' คน?\n\nพนักงานจะเห็นผล (Y/Z/X) และกดรับทราบได้ทันทีหลังส่ง (เกรดยังไม่แสดงจนกว่าจะอนุมัติขั้นสุดท้าย)')) return;
-  const _r = await _sendResultCore(keys,'GM ยืนยันส่งผลการประเมินให้พนักงาน');
-  smlToast('ส่งผลให้พนักงานแล้ว '+keys.length+' คน'+_r.msg,'ok');
-}
-/* #383: แกนส่งผลให้พนักงาน (GMApproved → ResultSent + อีเมล/LINE) ใช้ร่วมกันทั้งปุ่มส่งเองและการส่งอัตโนมัติหลัง GM อนุมัติ */
-async function _sendResultCore(keys,comment){
-  if(!keys.length) return {msg:''};
   const drafts = getDrafts();
   const rows = keys.map(k=>drafts.find(d=>draftKey(d)===k)).filter(Boolean);
   updateDraftStatus(keys,'ResultSent');
-  keys.forEach(k=>{ const [empCode,cycle]=k.split('|'); pushApprovalRecordToExcel(empCode,cycle,'ResultSent',comment); });
+  keys.forEach(k=>{ const [empCode,cycle]=k.split('|'); pushApprovalRecordToExcel(empCode,cycle,'ResultSent','GM ยืนยันส่งผลการประเมินให้พนักงาน'); });
   if(typeof appendAuditLog==='function') appendAuditLog('evaluation','ยืนยันส่งผลให้พนักงาน', keys.length+' รายการ', keys.map(k=>k.split('|')[0]).join(', '));
   let emailSent = 0, lineSent = 0;
   for(const d of rows){
@@ -13240,7 +13231,7 @@ async function _sendResultCore(keys,comment){
   const parts = [];
   if(emailSent) parts.push(`อีเมล ${emailSent}/${rows.length} คน`);
   if(lineSent) parts.push(`LINE ${lineSent}/${rows.length} คน`);
-  return {msg:(parts.length?' · แจ้งทาง '+parts.join(' · '):' · ยังไม่ได้แจ้งทางอีเมล/LINE (พนักงานเข้าดูที่เมนู "ผลประเมิน" ได้เลย หรือใช้ปุ่ม 📬 แจ้งผลประเมินบน Dashboard)')};
+  smlToast('ส่งผลให้พนักงานแล้ว '+keys.length+' คน'+(parts.length?' · แจ้งทาง '+parts.join(' · '):' · ยังไม่ได้แจ้งทางอีเมล/LINE (พนักงานเข้าดูที่เมนู "ผลประเมิน" ได้เลย หรือใช้ปุ่ม 📬 แจ้งผลประเมินบน Dashboard)'),'ok');
 }
 async function rejectGmSelected(){
   let keys=getCheckedKeys('gm-chk');
